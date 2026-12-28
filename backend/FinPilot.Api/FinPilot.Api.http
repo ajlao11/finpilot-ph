@@ -1,0 +1,16 @@
+@base = http://localhost:5080
+
+GET {{base}}/health
+
+###
+
+POST {{base}}/api/strategy/debt
+Content-Type: application/json
+
+{
+  "accounts": [
+    { "id": "example-1", "balance": 2800000, "monthlyRate": 300, "minimumDue": null }
+  ],
+  "budget": 500000,
+  "method": "avalanche"
+}

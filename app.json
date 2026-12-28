@@ -1,0 +1,27 @@
+{
+  "expo": {
+    "name": "FinPilot PH",
+    "slug": "finpilot-ph",
+    "version": "1.0.0",
+    "orientation": "default",
+    "scheme": "finpilot",
+    "userInterfaceStyle": "automatic",
+    "ios": {
+      "bundleIdentifier": "com.finpilotph.app"
+    },
+    "android": {
+      "package": "com.finpilotph.app"
+    },
+    "web": {
+      "output": "single",
+      "favicon": "./assets/images/favicon.png"
+    },
+    "plugins": [
+      "expo-router"
+    ],
+    "experiments": {
+      "typedRoutes": true
+    },
+    "icon": "./assets/images/icon.png"
+  }
+}
