@@ -11,11 +11,23 @@ export type Account = {
   minimumDue: number | null;
   cutoffDay: number | null;
   dueDay: number | null;
+  annualFee?: number | null;
+  points?: number;
+  annualRate?: number;
+  taxRate?: number;
+  payments?: { date: string; amount: number }[];
+  lastFour?: string | null;
+  network?: string | null;
+  statementBalance?: number | null;
+  archived?: boolean;
   naffl: boolean;
 };
 export type Goal = {
   id: string;
   name: string;
+  contributionStart?: string | null;
+  contributions?: {date:string;amount:number}[] | null;
+  targetDate?: string | null;
   target: number;
   saved: number;
   monthlyContribution: number;
@@ -27,10 +39,14 @@ export type Bill = {
   category: string;
   amount: number;
   dueDay: number;
+  monthly?: boolean;
   startMonth: string;
   paidMonths: string[];
 };
 export type Expense = {
+  accountId?: string | null;
+  destinationId?: string | null;
+  kind?: "expense" | "income" | "transfer";
   id: string;
   name: string;
   category: string;
@@ -40,6 +56,10 @@ export type Expense = {
 export type Settings = {
   monthlyDebtBudget: number;
   monthlyIncome: number;
+  displayName?: string;
+  favorites?: string[];
+  reminderDays?: number;
+  strategy?: "snowball" | "avalanche";
   theme: "system" | "light" | "dark";
 };
 export type FinanceState = {
@@ -60,5 +80,6 @@ export const categories = [
   "Shopping",
   "Health",
   "Travel",
+  "Rent", "Internet", "Entertainment", "Insurance", "Debt payments", "Salary", "Subscription",
   "Other",
 ];

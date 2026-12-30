@@ -1,15 +1,202 @@
 using FinPilot.Api;
+using FinPilot.Api.Data;
+using FinPilot.Api.Models;
+using Microsoft.EntityFrameworkCore;
+using Microsoft.AspNetCore.Identity;
+using System.Security.Claims;
+using Microsoft.AspNetCore.Authentication.BearerToken;
+using System.Threading.RateLimiting;
+
 var builder = WebApplication.CreateBuilder(args);
+
+// Database
+var connectionString = builder.Configuration
+    .GetConnectionString("DefaultConnection")
+    ?? throw new InvalidOperationException(
+        "Database connection string is missing.");
+
+builder.Services.AddDbContext<ApplicationDbContext>(options =>
+{
+    options.UseNpgsql(connectionString);
+});
+
+// Identity and authentication
+builder.Services.AddIdentityApiEndpoints<ApplicationUser>()
+    .AddEntityFrameworkStores<ApplicationDbContext>();
+
+builder.Services.AddAuthorization(options => options.AddPolicy("catalog-admin", policy =>
+    policy.RequireAuthenticatedUser().RequireAssertion(context =>
+        context.User.FindFirstValue(ClaimTypes.NameIdentifier) is { } id &&
+        builder.Configuration.GetSection("CatalogAdmins").Get<string[]>()?.Contains(id) == true)));
+builder.Logging.AddFilter("Microsoft.AspNetCore.Hosting.Diagnostics", LogLevel.Warning);
+builder.Services.Configure<IdentityOptions>(o =>
+{
+    o.SignIn.RequireConfirmedEmail = !builder.Environment.IsDevelopment()
+        || builder.Configuration.GetValue<bool>("Mail:RequireConfirmation");
+});
+builder.Services.AddTransient<IEmailSender<ApplicationUser>, IdentityMail>();
+builder.Services.Configure<BearerTokenOptions>(IdentityConstants.BearerScheme, options =>
+{
+    options.BearerTokenExpiration = TimeSpan.FromMinutes(15);
+    options.RefreshTokenExpiration = TimeSpan.FromDays(7);
+});
+builder.Services.ConfigureApplicationCookie(options =>
+{
+    options.Cookie.HttpOnly = true;
+    options.Cookie.SameSite = SameSiteMode.Strict;
+    if (!builder.Environment.IsDevelopment())
+        options.Cookie.SecurePolicy = CookieSecurePolicy.Always;
+    options.ExpireTimeSpan = TimeSpan.FromHours(8);
+    options.SlidingExpiration = false;
+});
+builder.Services.AddRateLimiter(options =>
+{
+    options.RejectionStatusCode = 429;
+    options.AddPolicy("identity", context => RateLimitPartition.GetFixedWindowLimiter(
+        context.Connection.RemoteIpAddress?.ToString() ?? "unknown",
+        _ => new FixedWindowRateLimiterOptions { PermitLimit = 30, Window = TimeSpan.FromMinutes(1) }));
+});
+
+// Application services
 builder.Services.AddSingleton<DebtCalculator>();
-builder.Services.AddCors(options => options.AddPolicy("LocalExpo", policy =>
-    policy.WithOrigins("http://localhost:8081", "http://localhost:19006").AllowAnyHeader().AllowAnyMethod()));
+
+// CORS
+builder.Services.AddCors(options =>
+{
+    options.AddPolicy("LocalExpo", policy =>
+    {
+        policy
+            .WithOrigins(
+                "http://localhost:8081",
+                "http://localhost:19006")
+            .AllowAnyHeader()
+            .AllowAnyMethod();
+    });
+});
+
 var app = builder.Build();
-if (app.Environment.IsDevelopment()) app.UseCors("LocalExpo");
-app.MapGet("/health", () => Results.Ok(new { status = "ok", mode = "stateless-planner" }));
-app.MapPost("/api/strategy/debt", (DebtRequest request, DebtCalculator calculator) =>
+
+// Middleware
+if (app.Environment.IsDevelopment())
+{
+    app.UseCors("LocalExpo");
+}
+
+else
+{
+    app.UseHsts();
+    app.Use(async (context, next) =>
+    {
+        if (!context.Request.IsHttps && context.Request.Path.StartsWithSegments("/api"))
+        {
+            context.Response.StatusCode = 400;
+            return;
+        }
+        await next();
+    });
+}
+app.UseRateLimiter();
+// Cross-origin forms cannot set a custom header. Production has no cross-origin CORS policy.
+app.Use(async (context, next) =>
+{
+    var request = context.Request;
+    if (!builder.Environment.IsDevelopment() && request.Path.StartsWithSegments("/api")
+        && !HttpMethods.IsGet(request.Method) && !HttpMethods.IsHead(request.Method)
+        && request.Headers["X-FinPilot"] != "1")
+    {
+        context.Response.StatusCode = 403;
+        return;
+    }
+    await next();
+});
+app.UseAuthentication();
+app.Use(async (context, next) =>
+{
+    context.Response.Headers.CacheControl = "no-store";
+    if (context.User.Identity?.IsAuthenticated == true)
+    {
+        var manager = context.RequestServices.GetRequiredService<SignInManager<ApplicationUser>>();
+        if (await manager.ValidateSecurityStampAsync(context.User) is null)
+        {
+            // Expire an obsolete browser cookie so a password reset cannot block the next login.
+            if (context.Request.Cookies.ContainsKey(".AspNetCore.Identity.Application"))
+                await manager.SignOutAsync();
+            context.Response.StatusCode = 401;
+            return;
+        }
+    }
+    await next();
+});
+app.UseAuthorization();
+// Bind browser writes to the account that loaded the screen, even across tabs.
+app.Use(async (context, next) =>
+{
+    if (context.Request.Headers.TryGetValue("X-FinPilot-User", out var expected)
+        && expected != context.User.FindFirstValue(ClaimTypes.NameIdentifier))
+    {
+        context.Response.StatusCode = 401;
+        return;
+    }
+    await next();
+});
+
+// Authentication endpoints
+app.MapGroup("/api/auth")
+    .RequireRateLimiting("identity")
+    .MapIdentityApi<ApplicationUser>();
+
+app.MapPost("/api/auth/logout-all", async (ClaimsPrincipal principal,
+    UserManager<ApplicationUser> users, SignInManager<ApplicationUser> sessions) =>
+{
+    var user = await users.GetUserAsync(principal);
+    if (user is null) return Results.Unauthorized();
+    if (!(await users.UpdateSecurityStampAsync(user)).Succeeded) return Results.Conflict();
+    await sessions.SignOutAsync();
+    return Results.NoContent();
+}).RequireAuthorization();
+
+app.MapGroup("/api/v1").RequireAuthorization().MapFinance();
+
+// Current authenticated user
+app.MapGet("/api/auth/me", async (
+    ClaimsPrincipal principal,
+    UserManager<ApplicationUser> userManager) =>
+{
+    var user = await userManager.GetUserAsync(principal);
+
+    if (user is null)
+        return Results.Unauthorized();
+
+    return Results.Ok(new
+    {
+        user.Id,
+        user.Email
+    });
+})
+.RequireAuthorization();
+
+// Health check
+app.MapGet("/health", () => Results.Ok(new
+{
+    status = "ok",
+    mode = "authenticated-planner"
+}));
+
+// Debt strategy
+app.MapPost("/api/strategy/debt", (
+    DebtRequest request,
+    DebtCalculator calculator) =>
 {
     var errors = calculator.Validate(request);
-    if (errors.Count > 0) return Results.ValidationProblem(errors);
+
+    if (errors.Count > 0)
+        return Results.ValidationProblem(errors);
+
     return Results.Ok(calculator.Calculate(request));
-});
+})
+.RequireAuthorization();
+
+
 app.Run();
+
+public partial class Program { }

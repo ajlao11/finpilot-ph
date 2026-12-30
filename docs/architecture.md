@@ -2,13 +2,13 @@
 
 ## Current MVP
 
-Expo Router file-based routing, React Native primitives, responsive mobile navigation/desktop sidebar, shared React theme tokens, React Context and AsyncStorage storage adapter. TypeScript domain uses integer PHP centavos; rate fields are basis points (300 = 3%). Node's built-in test runner checks financial functions and edge cases. A stateless ASP.NET Core Minimal API offers a matching centavo-based debt estimate to start server-side work. The API is optional and not called by the frontend.
+Expo Router mounts an Identity session boundary above the owner-specific finance provider. The TypeScript repository loads paginated resources from the authenticated .NET 10 API. Native uses SecureStore. Production browsers use same-origin cookies. Development browser sessions are in memory. Legacy AsyncStorage remains untouched.
 
-Keep domain and rendering independent. Never collect full credit card numbers, CVVs, PINs or passwords. Current local storage is unencrypted. Before real use, add opt-in encrypted persistence with a device-protected key, secure token storage, backup/export and deletion.
+EF Core maps Identity, versioned PostgreSQL JSONB finance entries keyed by owner, kind and ID, and a separate product directory. Single-entry updates use optimistic concurrency. Linked postings commit account changes and a log row in one SaveChanges. Calendar occurrences are computed from source rows. All monetary inputs cross the API in integer PHP centavos. Rates are basis points. See [API documentation](../API_DOCUMENTATION.md).
 
-## Target backend (not implemented)
+## Future architecture
 
-ASP.NET Core .NET 10 + EF Core + PostgreSQL. Separate projects when complexity increases:
+Separate projects when complexity increases:
 - FinPilot.Api: authenticated request handling, validation, per-user authorization, OpenAPI, versioned DTOs.
 - FinPilot.Core: deterministic debt, billing and savings calculations, entities, domain rules.
 - FinPilot.Infrastructure: EF Core mappings, migrations, PostgreSQL, provider integrations, background jobs.
@@ -16,13 +16,13 @@ ASP.NET Core .NET 10 + EF Core + PostgreSQL. Separate projects when complexity i
 
 Suggested entities: User, FinancialAccount, CreditAccountDetails, Statement, Transaction, BillTemplate, BillOccurrence, Goal, GoalContribution, Product, ProductRateSnapshot, Promotion. Every personal record must have an owner, audit timestamps and a concurrency version. Use unique IDs, decimal or integer cents, date-only fields and currency code. Avoid duplicate counts for debit cards linked to the same bank funds.
 
-Implement OIDC/auth, authorize each resource by owner, validate server-side and configure CORS for authorized web origins only. Never put API secrets in public Expo environment variables. Require TLS in production. Mobile local API testing may require the host LAN address rather than localhost; do not transmit real financial data over an unsecured network.
+Retain Identity and owner filtering. Keep production same-origin. Never put API secrets in public Expo environment variables. Require TLS in production. Mobile local API testing may require the host LAN address rather than localhost; do not transmit real financial data over an unsecured network.
 
 ## Roadmap
 
 1. MVP usability: actual device testing, accessibility, richer local validation, financial charts, offline/backup/export.
 2. Financial ledger: immutable transactions, transfers, recurring bill occurrences, statement payments, cycle management, rewards points; avoid counting transfers as spending.
-3. Secure backend: authentication, database, DTOs, API client (TanStack Query), conflict-aware synchronization, private encrypted local cache. Consider Zustand and NativeWind if complexity warrants.
+3. Evaluate conflict-aware synchronization and an encrypted offline cache. Consider Zustand and NativeWind if complexity warrants.
 4. Marketplace: admin-managed source verification, rate/benefit history, effective dates, update reminders, comparison across more products; distinguish bank deposits from non-deposit wallet balances.
 5. Reminders: local/remote notifications with permissions and user-configured dates, not guessed due dates.
 6. AI: deterministic calculators remain authoritative. AI may explain computed outcomes but must never invent rates, returns or bank data.

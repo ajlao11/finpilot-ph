@@ -1,96 +1,65 @@
 # FinPilot PH
 
-A Philippine personal finance starter app for web, Android and iOS, using a shared React Native + Expo TypeScript frontend. The MVP works without an account, API server or database. A separate ASP.NET Core .NET 10 stateless planning API is included as a starting point for backend development.
+FinPilot PH is an authenticated manual finance tracker for Expo web, Android and iOS. It uses Expo Router, TypeScript, ASP.NET Core Identity, .NET 10, EF Core and PostgreSQL 17. New accounts start empty. The app leaves any previous AsyncStorage workspace untouched and does not import it.
 
-## Quick start (Windows / VS Code)
+## Local development
 
-Install Node.js 24 and Git. Use the matching Expo Go version if available for your device.
+Use Node 24, the .NET 10 SDK, dotnet-ef 10 and a running PostgreSQL 17 instance. Run these commands from the repository root in PowerShell. Use only synthetic data over development HTTP.
 
-Open PowerShell in the folder containing package.json:
+1. Run `npm ci`. Check `docker exec finpilot-postgres pg_isready` if using the existing development container.
+2. Supply `ConnectionStrings__DefaultConnection` privately or configure `ConnectionStrings:DefaultConnection` in the API project's .NET user secrets. The existing development target is localhost port 15433, database finpilot. Keep credentials out of source, command history, Expo variables and screenshots.
+3. Review the migration SQL and verify the selected database before applying it. Back up existing data first. Skip the update when the schema is already current.
 
-    npm ci
-    code .
-    npm run web
+    ```powershell
+    $env:ASPNETCORE_ENVIRONMENT = "Development"
+    dotnet build backend/FinPilot.Api -c Release
+    dotnet ef migrations script --idempotent --project backend/FinPilot.Api --configuration Release
+    dotnet ef database update --project backend/FinPilot.Api --configuration Release
+    dotnet run --project backend/FinPilot.Api -c Release
+    ```
 
-To launch the Expo dev server for Android/iOS as well:
+4. Check [health](http://localhost:5080/health). Restart any older API already using port 5080 before starting the updated version. The health response reports process availability only.
+5. In another terminal run `npm run web` and use http://localhost:8081. Register a test account, sign in and create a record. Development web sessions end on refresh. Confirm the record reappears after signing in. Use Settings to sign out everywhere.
 
-    npm start
+## Features and scope
 
-Install **Expo Go** on your phone and scan the QR code (phone and PC on same Wi-Fi; Windows firewall must allow the development server). Expo Go must support the project's Expo SDK 58. If the installed Expo Go version does not match, use a compatible client or a development/internal build. For network issues, try npx expo start --tunnel (may require extra setup). Use npm run android for an Android emulator or connected device. On Windows, local iOS simulator builds are unavailable; use Expo Go on a physical iPhone or EAS cloud build.
+- Overview shows debt, available credit, utilization, liquid balances and spending. Never count unused credit or savings goal balances as additional cash.
+- Calendar expands bills, card reminders, savings and custom events. Overview shows the selected reminder window. See Settings for opt-in local notifications and private JSON export.
+- Accounts supports cards, banks, wallets, cash, fees, reward points, statement reminders and credit payment history.
+- Strategy compares avalanche and snowball. Minimums, interest and payoff dates are estimates. Confirm actual issuer statements.
+- Savings supports target dates, emergency funds and monthly contribution projections.
+- Bills tracks monthly obligations, paid months, expenses and transfers. Transfers and card payments are excluded from spending. Avoid entering a paid bill again as an expense. Choose Log only or post directly to an account. Linked postings update balances and are permanent. Bill and card payments still need manual funding balance updates.
+- Explore combines bundled comparison examples with a server directory. Verify terms with providers. No bank connections, underwriting or live market feeds.
 
-## What's included
+## Verification
 
-- Dashboard: debt, limits, available credit (not cash), utilization, account balances, bills, savings and payoff projection.
-- Accounts: create, edit and remove credit/debit cards, bank accounts, wallets and cash; track rates, cutoff dates, minimums and annual fee waivers.
-- Credit card strategy: configurable repayment budget, avalanche/snowball methods, per-card allocations, monthly interest estimates, cutoff reminders.
-- Savings: editable goals, balances, monthly contributions, optional net interest assumptions and projections.
-- Bills & spending: recurring bills, per-month paid state, one-off expenses, month navigation and category breakdown.
-- Explore: searchable, source-linked starter directory of Philippine credit cards with pros/cons and two-card comparison; bank savings rates and illustrative interest calculator.
-- Settings: light/dark/system theme, income, reset/remove demo data.
-- Persistent manual data using AsyncStorage; separate state per browser/app install.
+    npm test
+    npm run typecheck
+    npm run build:web
+    dotnet test backend/FinPilot.Tests -c Release
 
-The first launch uses **demo values** (UnionBank Rewards 35k limit/28k outstanding, RCBC Flex 18k limit/zero balance, 5k monthly repayment) and example bills/savings. Change or clear them via Settings. No card numbers, credentials, names of users, or bank integrations.
+The PostgreSQL integration test is opt-in. It requires Node and permission to create a database on localhost port 15433. Each run creates and retains a fresh finpilot_test_ database. It never updates the configured application's database.
 
-## Structure
+    $env:FINPILOT_TEST_POSTGRES = "1"
+    dotnet test backend/FinPilot.Tests -c Release
+    Remove-Item Env:FINPILOT_TEST_POSTGRES
 
-    FinPilot/
-    ├── src/app/                Expo Router screens
-    ├── src/screens/            Feature screens
-    ├── src/ui/                 Shared components, layout, themes
-    ├── src/domain/             Types, money and calculation functions
-    ├── src/data/               Local persistence, demo data, sourced catalog
-    ├── tests/                  Node TypeScript financial unit tests
-    ├── backend/FinPilot.Api/    .NET 10 Minimal API scaffold
-    ├── docs/                   Architecture and roadmap
-    ├── eas.json                Internal Android APK and production build profiles
-    └── .github/workflows/ci.yml
+## Runbooks
 
-## Run the optional backend
+- [MVP status](DEVELOPMENT_PROGRESS.md), [verification](TEST_RESULTS.md), [security review](SECURITY_REVIEW.md) and [device setup](MOBILE_SETUP.md)
 
-Install the .NET 10 SDK. In another terminal:
+- [API contracts and configuration](API_DOCUMENTATION.md)
+- [Backend architecture, migrations and test results](BACKEND_PROGRESS.md)
+- [Frontend, mobile setup and remaining checks](FRONTEND_PROGRESS.md)
 
-    dotnet run --project backend/FinPilot.Api
-
-- Health: http://localhost:5080/health
-- POST /api/strategy/debt: centavo amounts and rates in basis points; see the included .http request file.
-- The frontend currently calculates locally and does **not** call the API. It does not sync across devices.
-- API accepts a stateless planning request, never stores accounts and intentionally has no database/auth setup. Do not expose it on the public internet before security hardening.
-- Add EF Core/PostgreSQL and authenticated, per-user persistence later, as described in docs/architecture.md.
+The production web export in dist requires HTTPS, SPA fallback and a same-origin /api proxy. Configure mail delivery and the public HTTPS origin before enabling real signups. Review the security checklist before using sensitive data.
 
 ## Package a real Android app
 
-When ready to install a standalone preview app (rather than Expo Go):
+Only after approval for cloud building, signing and possible fees, configure a trusted HTTPS API origin for the preview environment as described in MOBILE_SETUP.md.
 
     npx eas-cli@latest login
     npx eas-cli@latest build:configure
     npx eas-cli@latest build --platform android --profile preview
 
 The profile requests an APK for internal distribution. EAS requires an Expo account, project linking and signing setup; change the placeholder identifiers com.finpilotph.app in app.json to your own unique identifiers before publishing. EAS may assign and write a project ID. For iOS native builds, Apple signing and the applicable Apple developer/distribution requirements are still needed. No APK or signed iOS build is supplied here.
-
-## Checks
-
-    npm test
-    npm run typecheck
-    npm run build:web
-    dotnet build backend/FinPilot.Api
-
-Web export goes to dist/. Host with SPA history fallback to index.html for deep links. No automatic PWA installation is configured.
-
-## Start your own GitHub repository
-
-The source archive excludes .git, dependencies, build outputs, keys and credentials. In an extracted copy:
-
-    git init -b main
-    git add .
-    git commit -m "Initial FinPilot PH MVP"
-
-Create an empty **private** repo on GitHub, then:
-
-    git remote add origin https://github.com/YOUR-USERNAME/finpilot-ph.git
-    git push -u origin main
-
-Remove or replace the personalized demo data if you plan to publish the starter publicly. If you use the repo in production, implement authentication, encrypted storage, data backup and robust privacy controls first.
-
-## Important limitations
-
-This is a development starter, not a production banking app. Do not enter sensitive financial identifiers. Data is stored locally in unencrypted AsyncStorage. Billing and expense logs do not automatically reconcile account balances. Recurring bill edits change historical estimated amounts (an immutable transaction ledger is the next step). Goals are not additional assets, and debit/bank entries representing the same funds should not be duplicated. Monthly repayment projections assume no new debt, fixed entered minimums, monthly interest on starting balances and payment after interest. The actual statement balance may differ. Savings projections assume constant estimated net rates and monthly compounding; marketplace annual rates are gross and do not promise returns. Catalog is a static curated snapshot, with issuer sources checked December 28, 2026; not live or exhaustive.

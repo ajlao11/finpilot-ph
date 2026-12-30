@@ -5,7 +5,10 @@ public sealed record DebtRequest(DebtAccount[] Accounts, long Budget, string Met
 public sealed record DebtMonth(int Month, long Interest, long Payment, long Remaining,
     Dictionary<string, long> Allocations);
 public sealed record DebtResult(string Status, IReadOnlyList<DebtMonth> Rows, long Interest,
-    long Paid, long Remaining, string[] UnknownMinimum);
+    long Paid, long Remaining, string[] UnknownMinimum)
+{
+    public string Assumptions => "Fixed monthly rates and minimums, no new charges, interest before payments. Unknown minimums modeled as zero. Check issuer statements.";
+}
 
 /// <summary>Centavo-based monthly estimate. Not an issuer daily-interest calculation.</summary>
 public sealed class DebtCalculator

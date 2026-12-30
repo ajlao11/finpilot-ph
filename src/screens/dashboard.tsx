@@ -1,3 +1,7 @@
+import { useEffect, useState } from "react";
+import { useAuth } from "../data/auth";
+import { forecast, type Occurrence } from "../domain/calendar";
+import { localDate, billDate } from "../domain/money";
 import { View } from "react-native";
 import { router } from "expo-router";
 import { useFinance } from "../data/store";
@@ -31,10 +35,20 @@ export default function Dashboard() {
   const steps = p.rows.slice(0, 8);
   return (
     <Page
-      title="Your financial overview"
+      title={data.settings.displayName ? "Overview for "+data.settings.displayName : "Your financial overview"}
       subtitle="Track your balances, commitments and next financial milestones."
     >
+      {!data.accounts.length && !data.goals.length && !data.bills.length && !data.expenses.length && (
+        <Panel>
+          <Heading>Welcome to FinPilot PH</Heading>
+          <Copy>Your overview is empty. Add an account to start tracking balances.</Copy>
+          <Button title="Add your first account" onPress={() => router.navigate("/accounts")} />
+        </Panel>
+      )}
       <Grid min={158}>
+        <Metric label="Tracked net worth" value={money(a.liquid-a.debt)} detail="Liquid assets less card liabilities" />
+        <Metric label="Recorded income" value={money(m.income)} detail="This month" />
+        <Metric label="Monthly surplus" value={money(m.income-m.total)} detail="Recorded income less spending" />
         <Metric
           label="Outstanding credit debt"
           value={money(a.debt)}
@@ -56,6 +70,26 @@ export default function Dashboard() {
           detail={`${money(m.unpaid)} in bills unpaid`}
         />
       </Grid>
+      <Reminders />
+      {m.income+m.total>0 && <Grid>
+        <Panel>
+          <Heading>Income and spending</Heading>
+          {[["Income",m.income],["Spending",m.total]].map(([label,amount])=>
+            <View key={label} style={{gap:6}}>
+              <Label>{label} {money(Number(amount))}</Label>
+              <Progress value={Number(amount)*100/Math.max(m.income,m.total)}/>
+            </View>)}
+        </Panel>
+        <Panel>
+          <Heading>Spending by category</Heading>
+          {!m.total && <Copy>No spending recorded.</Copy>}
+          {Object.entries(m.byCategory).sort((a,b)=>b[1]-a[1]).map(([label,amount])=>
+            <View key={label} style={{gap:6}}>
+              <Label>{label} {money(amount)}</Label>
+              <Progress value={amount*100/m.total}/>
+            </View>)}
+        </Panel>
+      </Grid>}
       <Grid min={340}>
         <View style={{ gap: 12 }}>
           <Panel>
@@ -157,6 +191,13 @@ export default function Dashboard() {
         </Panel>
       </Grid>
       <Panel>
+        <Heading>Recent transactions</Heading>
+        {[...data.expenses].sort((a,b)=>b.date.localeCompare(a.date)).slice(0,5).map(e =>
+          <Copy key={e.id}>{e.date} · {e.name} · {e.kind ?? "expense"} · {money(e.amount)}</Copy>)}
+        {!data.expenses.length && <Copy>Add income or expenses in Bills.</Copy>}
+        <Button title="View upcoming payments and cash forecast" onPress={()=>router.navigate("/calendar")} />
+      </Panel>
+      <Panel>
         <Heading>Next action</Heading>
         <Copy>
           {a.debt > 0
@@ -166,4 +207,35 @@ export default function Dashboard() {
       </Panel>
     </Page>
   );
+}
+
+function Reminders() {
+  const {client} = useAuth();
+  const {data} = useFinance();
+  const [rows,setRows] = useState<Occurrence[]>();
+  const [failed,setFailed] = useState(false);
+  const [attempt,retry] = useState(0);
+  const today = localDate();
+  const horizon = new Date(Date.parse(today)+(data.settings.reminderDays??3)*86400000).toISOString().slice(0,10);
+  const end = billDate(today.slice(0,7),31);
+  useEffect(()=>{
+    let active = true;
+    setFailed(false);
+    setRows(undefined);
+    client.api<Occurrence[]>("v1/calendar?from="+today.slice(0,7)+"-01&to="+(end>horizon?end:horizon))
+      .then(r=>{if(active)setRows(r);}).catch(()=>{if(active)setFailed(true);});
+    return ()=>{active=false;};
+  },[client,data,today,horizon,end,attempt]);
+  if(failed) return <Button title="Reload reminders" onPress={()=>retry(x=>x+1)}/>;
+  if(!rows) return <Copy>Loading reminders...</Copy>;
+  const upcoming = rows.filter(e=>e.status!=="paid" && (e.status==="overdue" || e.date>=today && e.date<=horizon));
+  const plan = forecast(accountTotals(data.accounts).liquid, rows.filter(e=>e.date<=end));
+  return <Panel>
+    <Heading>Reminders through {horizon}</Heading>
+    {!upcoming.length && <Copy>No upcoming events or overdue bills this month.</Copy>}
+    {upcoming.map(e=><Copy key={e.id+e.date+e.category}>{e.date} · {e.name} · {e.category} · {e.status} {e.amount!==null?money(e.amount):""}</Copy>)}
+    <Heading>Projected remaining cash {money(plan.remaining)}</Heading>
+    <Copy>Current cash plus planned income less this month's unpaid bills, scheduled payments and savings. Assumes every plan is still pending. Excludes {plan.unknown} unknown amounts.</Copy>
+    <Button title="Open calendar" onPress={()=>router.navigate("/calendar")}/>
+  </Panel>;
 }

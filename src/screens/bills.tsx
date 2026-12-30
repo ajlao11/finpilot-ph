@@ -43,8 +43,21 @@ export default function Bills() {
     [form, setForm] = useState(initial),
     [error, setError] = useState(""),
     [remove, setRemove] = useState<string | null>(null);
+  const [transaction, setTransaction] = useState<"expense" | "income" | "transfer">("expense");
+  const [frequency,setFrequency] = useState("Monthly");
+  const [source,setSource] = useState("");
+  const [destination,setDestination] = useState("");
+  const [search,setSearch] = useState("");
+  const [sort,setSort] = useState("Newest");
+  const [count,setCount] = useState(20);
+  const transactions = data.expenses.filter(e=>e.date.startsWith(month+"-") &&
+    [e.name,e.category,e.kind].join(" ").toLowerCase().includes(search.trim().toLowerCase()))
+    .sort((a,b)=>sort==="Largest"?b.amount-a.amount:b.date.localeCompare(a.date));
   const sums = monthSummary(data.bills, data.expenses, month);
   function edit(kind: "bill" | "expense", item?: Bill | Expense) {
+    setTransaction(item && "date" in item ? item.kind ?? "expense" : "expense");
+    setFrequency(item && "dueDay" in item && item.monthly===false?"Once":"Monthly");
+    setSource(""); setDestination("");
     setMode(kind);
     setEditing(item?.id ?? null);
     setError("");
@@ -68,7 +81,7 @@ export default function Bills() {
     const amount = parseMoney(form.amount),
       day = Number(form.day);
     if (
-      !form.name.trim() ||
+      !form.category.trim() || !form.name.trim() ||
       amount === null ||
       amount <= 0 ||
       (mode === "bill" && (!Number.isInteger(day) || day < 1 || day > 31)) ||
@@ -86,6 +99,7 @@ export default function Bills() {
           amount,
           category: form.category,
           dueDay: day,
+          monthly: frequency==="Monthly",
           startMonth: previous?.startMonth ?? month,
           paidMonths: previous?.paidMonths ?? [],
         };
@@ -97,12 +111,16 @@ export default function Bills() {
         };
       });
     } else {
+      if(source && (form.date>localDate() || (transaction==="transfer" && (!destination || source===destination))))
+        return setError("Use a posted date and select distinct accounts for transfers.");
       const e: Expense = {
+        accountId:source || null, destinationId:source && transaction==="transfer" ? destination : null,
         id: editing ?? id(),
         name: form.name.trim(),
         amount,
         category: form.category,
         date: form.date,
+        kind: transaction,
       };
       update((s) => ({
         ...s,
@@ -152,13 +170,13 @@ export default function Bills() {
       </Grid>
       <Row>
         <Button title="+ Recurring bill" onPress={() => edit("bill")} />
-        <Button title="+ Expense" onPress={() => edit("expense")} />
+        <Button title="+ Income, expense or transfer" onPress={() => edit("expense")} />
       </Row>
       {mode && (
         <Panel>
           <Heading>
             {editing ? "Edit" : "Add"}{" "}
-            {mode === "bill" ? "recurring bill" : "expense"}
+            {mode === "bill" ? "recurring bill" : "transaction"}
           </Heading>
           <Grid>
             <Field
@@ -187,7 +205,23 @@ export default function Bills() {
               />
             )}
           </Grid>
-          <Label>Category</Label>
+          {mode==="bill" && !editing && <Choices values={["Monthly","Once"]} value={frequency} onChange={setFrequency}/>}
+          {mode === "expense" && <>
+            <Choices values={["expense", "income", "transfer"] as const} value={transaction} onChange={kind=>{setTransaction(kind);setSource("");setDestination("");}} />
+            {!editing && <>
+              <Label>Update a balance or log only</Label>
+              <Button title="Log only" variant={source?"secondary":"primary"} onPress={()=>setSource("")}/>
+              {data.accounts.filter(a=>transaction==="expense"||a.type!=="credit").map(a=>
+                <Button key={a.id} title={a.name+" ("+money(a.balance)+")"} variant={source===a.id?"primary":"secondary"} onPress={()=>{setSource(a.id);setDestination("");}}/>)}
+              {source && transaction==="transfer" && <>
+                <Label>Transfer to</Label>
+                {data.accounts.filter(a=>a.type!=="credit" && a.id!==source).map(a=>
+                  <Button key={a.id} title={a.name} variant={destination===a.id?"primary":"secondary"} onPress={()=>setDestination(a.id)}/>)}
+              </>}
+            </>}
+            <Copy>{source?"Saving updates tracked balances. Posted entries are permanent.":"Log only leaves balances unchanged."} Transfers never count as income or spending.</Copy>
+          </>}
+          <Field label="Category or custom label" value={form.category} onChangeText={category=>setForm({...form,category})}/>
           <Choices
             values={categories}
             value={form.category}
@@ -212,7 +246,7 @@ export default function Bills() {
           in this MVP.
         </Copy>
         {data.bills
-          .filter((b) => b.startMonth <= month)
+          .filter((b) => b.startMonth === month || (b.monthly !== false && b.startMonth < month))
           .map((b) => (
             <Panel key={b.id}>
               <Row>
@@ -220,7 +254,10 @@ export default function Bills() {
                 <Label>{money(b.amount)}</Label>
               </Row>
               <Copy>
-                {b.category} · Due {billDate(month, b.dueDay)}
+                {b.category} · Due {billDate(month, b.dueDay)} · {b.paidMonths.includes(month) ? "Paid" :
+                  billDate(month, b.dueDay) < localDate() ? "Overdue" : billDate(month, b.dueDay) === localDate() ? "Due today" : "Upcoming"}
+              </Copy>
+              <Copy>Paid months {b.paidMonths.slice().sort().join(", ") || "none"}
               </Copy>
               <Row>
                 <Button
@@ -275,10 +312,10 @@ export default function Bills() {
         )}
       </Panel>
       <Panel>
-        <Heading>Additional expenses</Heading>
-        {data.expenses
-          .filter((e) => e.date.startsWith(month + "-"))
-          .sort((a, b) => b.date.localeCompare(a.date))
+        <Heading>Transactions</Heading>
+        <Field label="Search this month" value={search} onChangeText={setSearch}/>
+        <Choices values={["Newest","Largest"]} value={sort} onChange={setSort}/>
+        {transactions.slice(0,count)
           .map((e) => (
             <Panel key={e.id}>
               <Row>
@@ -286,9 +323,10 @@ export default function Bills() {
                 <Heading>{money(e.amount)}</Heading>
               </Row>
               <Copy>
-                {e.category} · {e.date}
+                {e.kind ?? "expense"} / {e.category} · {e.date}
               </Copy>
-              <Row>
+              {e.accountId ? <Copy>Posted to {data.accounts.find(a=>a.id===e.accountId)?.name ?? "archived account"}
+                {e.destinationId?" to "+(data.accounts.find(a=>a.id===e.destinationId)?.name ?? "archived account"):""}</Copy> : <Row>
                 <Button
                   title="Edit"
                   variant="secondary"
@@ -310,11 +348,12 @@ export default function Bills() {
                     if (editing === e.id) setMode(null);
                   }}
                 />
-              </Row>
+              </Row>}
             </Panel>
           ))}
-        {!data.expenses.some((e) => e.date.startsWith(month + "-")) && (
-          <Copy>No additional expenses for this month.</Copy>
+        {count<transactions.length && <Button title="Load more" onPress={()=>setCount(count+20)}/>}
+        {!transactions.length && (
+          <Copy>No transactions for this month.</Copy>
         )}
       </Panel>
       <Panel>
@@ -336,8 +375,7 @@ export default function Bills() {
           </Copy>
         )}
         <Copy>
-          This is a manual spending log. Marking a bill paid or adding expenses
-          does not change your tracked bank/card balances.
+          Marking bills paid leaves balances unchanged. Avoid logging a paid bill twice.
         </Copy>
       </Panel>
     </Page>

@@ -2,7 +2,7 @@ import { useEffect, useState } from "react";
 import { View } from "react-native";
 import { useFinance } from "../data/store";
 import { debtPlan, accountTotals } from "../domain/finance";
-import { money, moneyInput, parseMoney } from "../domain/money";
+import { currentMonth, shiftMonth, money, moneyInput, parseMoney } from "../domain/money";
 import {
   Button,
   Choices,
@@ -26,14 +26,22 @@ export default function Strategy() {
   const [budget, setBudget] = useState(
       moneyInput(data.settings.monthlyDebtBudget),
     ),
-    [method, setMethod] = useState<"avalanche" | "snowball">("avalanche"),
+    [method, setMethod] = useState<"avalanche" | "snowball" | "custom">(data.settings.strategy ?? "avalanche"),
     [error, setError] = useState(""),
     [showAll, setShowAll] = useState(false);
   useEffect(() => {
     setBudget(moneyInput(data.settings.monthlyDebtBudget));
   }, [data.settings.monthlyDebtBudget]);
-  const parsed = parseMoney(budget),
-    p = debtPlan(data.accounts, parsed ?? 0, method),
+  const [extra,setExtra] = useState("0");
+  const [once,setOnce] = useState("0");
+  const [order,setOrder] = useState<string[]>([]);
+  const ids = data.accounts.filter(a=>a.type==="credit").map(a=>a.id);
+  const priority = [...order.filter(id=>ids.includes(id)),...ids.filter(id=>!order.includes(id))];
+  const parsed = parseMoney(budget), recurring = parseMoney(extra), initial = parseMoney(once);
+  const plans = (["avalanche","snowball","custom"] as const).map(m=>({
+    method:m, plan:debtPlan(data.accounts,(parsed??0)+(recurring??0),m==="snowball"?m:"avalanche",600,initial??0,m==="custom"?priority:[])
+  }));
+  const p = plans.find(x=>x.method===method)!.plan,
     totals = accountTotals(data.accounts);
   const credit = data.accounts.filter((a) => a.type === "credit");
   return (
@@ -49,19 +57,22 @@ export default function Strategy() {
           onChangeText={setBudget}
           keyboardType="decimal-pad"
         />
+        <Field label="Extra monthly (PHP, scenario only)" value={extra} onChangeText={setExtra} keyboardType="decimal-pad"/>
+        <Field label="First payment extra (PHP, scenario only)" value={once} onChangeText={setOnce} keyboardType="decimal-pad"/>
         <Choices
-          values={["avalanche", "snowball"] as const}
+          values={["avalanche", "snowball", "custom"] as const}
           value={method}
           onChange={setMethod}
         />
         <Copy>
-          {method === "avalanche"
+          {method==="custom" ? "Select a card to move it to the front after minimums." : method === "avalanche"
             ? "Avalanche: after known minimums, pay the highest interest rate first."
             : "Snowball: after known minimums, target the smallest balance first."}
         </Copy>
+        {method==="custom" && priority.map((id,i)=><Button key={id} variant="secondary" title={(i+1)+". "+credit.find(a=>a.id===id)!.name} onPress={()=>setOrder([id,...priority.filter(x=>x!==id)])}/>)}
         <ErrorText error={error} />
         <Button
-          title="Save monthly budget"
+          title="Save base monthly budget"
           onPress={() => {
             if (parsed === null) {
               setError("Enter a valid amount.");
@@ -85,6 +96,10 @@ export default function Strategy() {
           </Copy>
         </Panel>
       )}
+      {parsed===null || recurring===null || initial===null ? <Copy>Enter valid amounts to calculate.</Copy> : <>
+      <Grid>{plans.map(({method,plan})=><Metric key={method} label={method}
+        value={plan.status==="paid"?money(plan.interest):"No payoff"}
+        detail={plan.status==="paid"?plan.rows.length+" months · estimated interest"+(plans[1].plan.status==="paid"?" · "+money(plans[1].plan.interest-plan.interest)+" saved vs snowball":""):"Check budget or horizon"}/>)}</Grid>
       {p.status === "insufficient" && (
         <Panel>
           <Heading>Budget needs review</Heading>
@@ -107,7 +122,7 @@ export default function Strategy() {
         <Metric
           label="Estimated payoff"
           value={
-            p.status === "paid" ? p.rows.length + " months" : "Not projected"
+            p.status === "paid" ? p.rows.length ? shiftMonth(currentMonth(), p.rows.length) + " (" + p.rows.length + " months)" : "No debt" : "Not projected"
           }
         />
         <Metric
@@ -146,7 +161,7 @@ export default function Strategy() {
               value={totals.debt ? (r.remaining / totals.debt) * 100 : 0}
             />
             <Copy>
-              Payment {money(r.payment)} · Interest {money(r.interest)}
+              {totals.limit ? (r.remaining/totals.limit*100).toFixed(1)+"% utilization · " : ""}Payment {money(r.payment)} · Interest {money(r.interest)}
             </Copy>
             <Copy>
               {credit
@@ -166,6 +181,7 @@ export default function Strategy() {
         )}
       </Panel>
       <Panel>
+        <Copy>Payoff month assumes the first payment next month, fixed rates and no new charges.</Copy>
         <Heading>Card usage & billing reminders</Heading>
         <Copy>
           Until carried balances are cleared, avoid new purchases on cards
@@ -206,6 +222,7 @@ export default function Strategy() {
           debt and consistent full payments before applying.
         </Copy>
       </Panel>
+      </>}
     </Page>
   );
 }

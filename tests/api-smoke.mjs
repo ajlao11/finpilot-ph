@@ -1,0 +1,128 @@
+import assert from "node:assert/strict";
+import { randomUUID } from "node:crypto";
+import { createClient } from "../src/data/client.ts";
+import { repository } from "../src/data/remote.ts";
+
+const base = process.argv[2];
+assert.ok(/^http:\/\/(localhost|127\.0\.0\.1):\d+$/.test(base));
+let session;
+const client = createClient(base, false, async value => { session = value; }, () => {});
+const email = randomUUID() + "@example.org";
+const password = randomUUID() + "Z9a!";
+await client.publicPost("register", { email, password });
+await client.login(email, password);
+const store = repository(client);
+const [initial, concurrent] = await Promise.all([store.load(), client.api("v1/settings")]);
+let data = initial;
+const defaults = { monthlyIncome: 0, monthlyDebtBudget: 0, theme: "system" };
+assert.deepEqual(data.settings, defaults);
+assert.deepEqual(concurrent.data, defaults);
+assert.equal(concurrent.version, 1);
+for (const name of ["accounts", "bills", "expenses", "goals"]) assert.deepEqual(data[name], []);
+const empty = await client.api("v1/dashboard?month=2026-12");
+for (const name of ["liquid", "debt", "saved", "billed", "totalSpending"]) assert.equal(empty[name], 0);
+assert.equal(empty.utilizationBps, null);
+const card = { id: "temp", name: "Example", institution: "Sample", type: "credit",
+  balance: 10000, limit: 20000, monthlyRate: 300, minimumDue: null, payments: [] };
+await store.save(data, { ...data, accounts: [card] });
+data = await store.load();
+assert.equal(data.accounts[0].balance, 10000);
+await store.save(data, { ...data, accounts: [{ ...data.accounts[0], balance: 8000,
+  payments: [{ date: "2026-12-01", amount: 2000 }] }] });
+data = await store.load();
+assert.equal(data.accounts[0].payments.length, 1);
+await store.save(data, { ...data, settings: { ...data.settings, monthlyIncome: 50000 } });
+data = await store.load();
+assert.equal(data.settings.monthlyIncome, 50000);
+await store.save(data, { ...data, settings: { ...data.settings, monthlyDebtBudget: 3000 } });
+data = await store.load();
+assert.equal(data.settings.monthlyDebtBudget, 3000);
+await assert.rejects(client.api("v1/settings?version=1", "PUT", defaults), { status: 409 });
+const other = createClient(base, false, async () => {}, () => {});
+const otherEmail = randomUUID() + "@example.org";
+await other.publicPost("register", { email: otherEmail, password });
+await other.login(otherEmail, password);
+// A returning account that never loaded finance data must get its own singleton.
+await other.login(otherEmail, password);
+assert.deepEqual((await repository(other).load()).settings, defaults);
+await other.api("v1/settings?version=1", "PUT", { ...defaults, theme: "dark" });
+assert.deepEqual((await client.api("v1/settings")).data, data.settings);
+await other.logout();
+await store.save(data, { ...data, expenses: [{ id: "temp", name: "Wallet top up", kind: "transfer",
+  category: "Other", date: "2026-12-01", amount: 200 }] });
+data = await store.load();
+assert.equal((await client.api("v1/dashboard?month=2026-12")).totalSpending, 0);
+await store.save(data, { ...data, goals: [{ id: "temp", name: "Emergency", targetDate: "2027-12-15",
+  saved: 0, target: 100000, monthlyContribution: 10000, annualNetRate: 0 }] });
+data = await store.load();
+assert.equal((await client.api("v1/goals/" + data.goals[0].id + "/projection")).months, 10);
+await store.save(data, { ...data, bills: [{ id: "temp", name: "Rent", category: "Housing",
+  amount: 1000, startMonth: "2026-12", dueDay: 31, paidMonths: [] }] });
+data = await store.load();
+assert.equal(data.bills[0].dueDay, 31);
+const bank = await client.api("v1/accounts", "POST", { name:"Bank", type:"bank", balance:500 });
+await client.api("v1/expenses","POST",{name:"Lunch",category:"Food",amount:100,date:"2026-12-15"});
+await client.api("v1/expenses","POST",{name:"Salary",category:"Work",kind:"income",amount:400,date:"2026-12-15"});
+const summary = await client.api("v1/dashboard?month=2026-12");
+assert.equal(summary.savings,300);
+assert.equal(summary.netWorth,-7500);
+const reminder = {name:"Renewal",start:"2027-01-31",repeat:"monthly",category:"subscription",amount:500};
+const event = await client.api("v1/events","POST",reminder);
+const feb = "v1/calendar?from=2028-02-01&to=2028-02-29";
+assert.deepEqual((await client.api(feb)).map(x=>x.date),["2028-02-29","2028-02-29"]);
+await assert.rejects(client.api("v1/events","POST",{...reminder,repeat:"bad"}),{status:400});
+const second = createClient(base,false,async()=>{},()=>{});
+await assert.rejects(createClient(base,false,async()=>{},()=>{}).api(feb),{status:401});
+await second.login(otherEmail,password);
+assert.deepEqual(await second.api(feb),[]);
+assert.deepEqual((await second.api("v1/export")).map(x=>x.kind),["settings"]);
+const exported = await client.api("v1/export");
+for(const row of exported.filter(x=>x.kind!=="settings")){
+  const path="v1/"+row.kind+"/"+row.id;
+  await assert.rejects(second.api(path),{status:404});
+  await assert.rejects(second.api(path+"?version="+row.version,"PUT",row.data),{status:404});
+  await assert.rejects(second.api(path+"?version="+row.version,"DELETE"),{status:404});
+}
+await client.api("v1/events/"+event.id+"?version=1","PUT",{...reminder,name:"Updated"});
+await assert.rejects(second.api("v1/postings","POST",{version:1,entry:{
+  accountId:bank.id,kind:"income",name:"Work",amount:100,category:"Pay",date:"2024-01-01"}}),{status:404});
+await second.logout();
+await client.logout();
+const reader=createClient(base,false,async value=>{session=value;},()=>{});
+await reader.login(email,password);
+assert.equal((await reader.api("v1/events/"+event.id)).data.name,"Updated");
+assert.equal((await reader.api("v1/export")).length,exported.length);
+const wallet=await reader.api("v1/accounts","POST",{name:"Wallet",type:"wallet",balance:0});
+const move={entry:{accountId:bank.id,destinationId:wallet.id,name:"Move",amount:200,category:"Funds",kind:"transfer",date:"2024-01-01"},version:1,destinationVersion:1};
+await assert.rejects(reader.api("v1/postings","POST",{...move,entry:{...move.entry,amount:600}}),{status:400});
+const posting=await reader.api("v1/postings","POST",move);
+await assert.rejects(reader.api("v1/postings","POST",move),{status:409});
+await assert.rejects(reader.api("v1/expenses/"+posting.id+"?version=1","DELETE"),{status:409});
+assert.equal((await reader.api("v1/accounts/"+bank.id)).data.balance,300);
+assert.equal((await reader.api("v1/accounts/"+wallet.id)).data.balance,200);
+assert.equal((await reader.api("v1/dashboard?month=2024-01")).totalSpending,0);
+await reader.api("v1/postings","POST",{entry:{accountId:data.accounts[0].id,name:"Food",category:"Meals",kind:"expense",date:"2024-01-02",amount:50},version:2});
+assert.equal((await reader.api("v1/dashboard?month=2024-01")).totalSpending,50);
+assert.equal((await reader.api("v1/accounts/"+data.accounts[0].id)).data.balance,8050);
+await reader.api("v1/settings?version=3","PUT",{...data.settings,displayName:"Tester",reminderDays:7,strategy:"snowball",favorites:[wallet.id]});
+const reopened = repository(reader);
+const persisted = await reopened.load();
+assert.equal(persisted.accounts[0].payments.length,1);
+assert.equal(persisted.bills.length,1);
+assert.equal(persisted.goals.length,1);
+assert.equal(persisted.expenses.length,5);
+assert.equal(persisted.settings.displayName,"Tester");
+await reopened.save(persisted,{...persisted,accounts:persisted.accounts.map(a=>a.id===wallet.id?{...a,balance:0,archived:true}:a)});
+assert.equal((await reopened.load()).accounts.length,2);
+assert.equal((await reader.api("v1/accounts/"+wallet.id)).data.archived,true);
+await reader.api("v1/events/"+event.id+"?version=2","PUT",{...reminder,name:"Updated",start:"2024-02-29",repeat:"yearly"});
+const year=await reader.api("v1/calendar?from=2025-02-28&to=2025-02-28");
+assert.equal(year.filter(e=>e.id===event.id).length,1);
+assert.equal((await reader.api("v1/products")).length, 0);
+await assert.rejects(reader.api("v1/products", "POST", {}), { status: 403 });
+const restored = createClient(base, false, async () => {}, () => {});
+await restored.identify({ ...session, accessToken: "expired" });
+await restored.logout();
+await assert.rejects(reader.api("auth/me"), { status: 401 });
+
+if(process.env.FINPILOT_EDGE) await (await import("./web-smoke.mjs")).webSmoke(base);

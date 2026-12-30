@@ -1,84 +1,60 @@
-import AsyncStorage from "@react-native-async-storage/async-storage";
-import React, {
-  createContext,
-  useContext,
-  useEffect,
-  useRef,
-  useState,
-} from "react";
+import React, { createContext, useContext, useEffect, useRef, useState } from "react";
+import { ActivityIndicator, Button, Text, View } from "react-native";
+import { useAuth } from "./auth";
+import { ApiError } from "./client";
+import { repository } from "./remote";
 import type { FinanceState } from "../domain/models";
-import { demoState, emptyState } from "./seed";
-const STORAGE_KEY = "finpilot:finance:v1";
+
 type Store = {
   data: FinanceState;
   update: (fn: (old: FinanceState) => FinanceState) => void;
-  reset: (demo: boolean) => void;
   ready: boolean;
   error: string | null;
 };
 const Context = createContext<Store | null>(null);
 export function FinanceProvider({ children }: { children: React.ReactNode }) {
-  const [data, setData] = useState(demoState);
-  const [ready, setReady] = useState(false);
+  const { client } = useAuth();
+  const [data, setData] = useState<FinanceState>();
   const [error, setError] = useState<string | null>(null);
-  const blocked = useRef(false);
-  const writeQueue = useRef(Promise.resolve());
+  const [attempt, setAttempt] = useState(0);
+  const [saving, setSaving] = useState(false);
+  const locked = useRef(false);
+  const [remote] = useState(() => repository(client));
   useEffect(() => {
     let active = true;
-    AsyncStorage.getItem(STORAGE_KEY)
-      .then((raw) => {
-        if (!active || !raw) return;
-        const parsed = JSON.parse(raw) as FinanceState;
-        if (
-          parsed.version !== 1 ||
-          !Array.isArray(parsed.accounts) ||
-          !Array.isArray(parsed.bills) ||
-          !Array.isArray(parsed.goals) ||
-          !Array.isArray(parsed.expenses) ||
-          !parsed.settings
-        )
-          throw new Error("Unsupported data");
-        setData(parsed);
-      })
-      .catch(() => {
-        if (active) {
-          blocked.current = true;
-          setError(
-            "Saved data could not be loaded. Changes will not be saved until you explicitly reset local data.",
-          );
-        }
-      })
-      .finally(() => {
-        if (active) setReady(true);
+    remote.load().then(next => { if (active) setData(next); })
+      .catch(e => {
+        if (!active) return;
+        const reason = e instanceof ApiError ? "HTTP " + e.status : "Check the connection and API version";
+        setError("Could not load your finances. " + reason + ". Check the API and migrations.");
       });
-    return () => {
-      active = false;
-    };
-  }, []);
-  useEffect(() => {
-    if (!ready || blocked.current) return;
-    const snapshot = JSON.stringify(data);
-    writeQueue.current = writeQueue.current
-      .catch(() => {})
-      .then(() => AsyncStorage.setItem(STORAGE_KEY, snapshot))
-      .then(() => setError(null))
-      .catch(() =>
-        setError(
-          "Could not save changes on this device. Keep the app open and retry an edit.",
-        ),
-      );
-  }, [data, ready]);
-  const update: Store["update"] = (fn) => setData(fn);
-  const reset = (withDemo: boolean) => {
-    blocked.current = false;
+    return () => { active = false; };
+  }, [remote, attempt]);
+  if (!data) return <View style={{ flex: 1, justifyContent: "center", alignItems: "center", gap: 12 }}>
+    {error ? <>
+      <Text>{error}</Text>
+      <Button title="Reload" onPress={() => { setError(null); setAttempt(x => x + 1); }} />
+      <Button title="Sign out" onPress={() => client.logout().catch(() => setError("Sign out failed. Retry when online."))} />
+    </> : <ActivityIndicator />}
+  </View>;
+  const update: Store["update"] = async fn => {
+    if (locked.current) return;
+    locked.current = true;
+    setSaving(true);
     setError(null);
-    setData(withDemo ? demoState() : emptyState());
+    try {
+      await remote.save(data, fn(data));
+      setData(await remote.load());
+    } catch (e) {
+      if (e instanceof ApiError && e.status === 400) setError("Edit rejected. Check names, dates, amounts and rates.");
+      else {
+        setData(undefined);
+        setError(e instanceof ApiError && e.status === 409 ? "Another session edited this record. Reload before editing." :
+          "Could not confirm the save. Reload and check the record before retrying.");
+      }
+    } finally { locked.current = false; setSaving(false); }
   };
-  return (
-    <Context.Provider value={{ data, update, reset, ready, error }}>
-      {children}
-    </Context.Provider>
-  );
+  return <Context.Provider value={{ data, update, ready: !saving, error }}>{children}</Context.Provider>;
 }
 export function useFinance() {
   const c = useContext(Context);

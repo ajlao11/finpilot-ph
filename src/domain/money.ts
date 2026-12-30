@@ -27,7 +27,8 @@ export function parseRate(input: string): number | null {
   const n = parseMoney(input);
   return n !== null && n <= 10000 ? n : null;
 }
-export function localDate(d = new Date()): string {
+export function localDate(d?: Date): string {
+  if (!d) return new Date(Date.now() + 8 * 3600000).toISOString().slice(0, 10);
   return [
     d.getFullYear(),
     String(d.getMonth() + 1).padStart(2, "0"),

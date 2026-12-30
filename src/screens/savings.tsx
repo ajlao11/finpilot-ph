@@ -1,8 +1,10 @@
 import { useState } from "react";
 import type { Goal } from "../domain/models";
 import { useFinance } from "../data/store";
-import { savingsPlan } from "../domain/finance";
+import { requiredContribution, savingsPlan } from "../domain/finance";
 import {
+  localDate, currentMonth, shiftMonth,
+  dateValid,
   id,
   money,
   moneyInput,
@@ -27,6 +29,7 @@ import {
 } from "../ui/components";
 const blank = {
   name: "",
+  start: "", date: "",
   target: "100000",
   saved: "0",
   contribution: "5000",
@@ -43,7 +46,7 @@ export default function Savings() {
     setForm(
       g
         ? {
-            name: g.name,
+            name: g.name, start:g.contributionStart ?? "", date: g.targetDate ?? "",
             target: moneyInput(g.target),
             saved: moneyInput(g.saved),
             contribution: moneyInput(g.monthlyContribution),
@@ -59,6 +62,8 @@ export default function Savings() {
       contribution = parseMoney(form.contribution),
       rate = parseRate(form.rate);
     if (
+      (form.start && !dateValid(form.start)) ||
+      (form.date && !dateValid(form.date)) ||
       !form.name.trim() ||
       target === null ||
       target <= 0 ||
@@ -66,12 +71,17 @@ export default function Savings() {
       contribution === null ||
       rate === null
     ) {
-      setError("Enter a name, positive target and valid amounts.");
+      setError("Enter a name, positive target, valid amounts and an optional YYYY-MM-DD date.");
       return;
     }
+    const old = data.goals.find(x=>x.id===editing);
+    const change = old ? saved-old.saved : 0;
     const g: Goal = {
+      contributionStart: form.start || null,
+      contributions: [...(old?.contributions ?? []), ...(change ? [{date:localDate(), amount:change}] : [])],
       id: editing === "new" ? id() : editing!,
       name: form.name.trim(),
+      targetDate: form.date || null,
       target,
       saved,
       monthlyContribution: contribution,
@@ -89,7 +99,7 @@ export default function Savings() {
   return (
     <Page
       title="Savings strategy"
-      subtitle="Set a target, track contributions and estimate how long it will take to reach it."
+      subtitle="Plan an emergency fund or another goal, track contributions and estimate how long it will take to reach it."
       action={<Button title="+ New goal" onPress={() => edit()} />}
     >
       {editing && (
@@ -99,6 +109,7 @@ export default function Savings() {
               ? "Create savings goal"
               : "Edit goal / update savings"}
           </Heading>
+          <Field label="Target date (YYYY-MM-DD, optional)" value={form.date} onChangeText={date => setForm(s => ({ ...s, date }))} />
           <Grid>
             {(
               [
@@ -118,6 +129,8 @@ export default function Savings() {
               />
             ))}
           </Grid>
+          <Field label="First monthly contribution date (YYYY-MM-DD, optional)" value={form.start} onChangeText={start=>setForm({...form,start})}/>
+          <Copy>Changes to the saved amount are recorded as contributions or withdrawals today.</Copy>
           <Copy>
             Enter an after-tax annual rate only if verified; use 0% for a
             conservative contributions-only scenario. Goals are tracking labels,
@@ -143,9 +156,14 @@ export default function Savings() {
       <Grid min={325}>
         {data.goals.map((g) => {
           const p = savingsPlan(g);
+          const required = requiredContribution(g);
           return (
             <Panel key={g.id}>
               <Heading>{g.name}</Heading>
+              <Copy>Remaining {money(Math.max(0,g.target-g.saved))} · Estimated completion {p.reached?shiftMonth(currentMonth(),p.months):"unknown"} assuming contributions from next month.</Copy>
+              {required!==null && <Copy>Required monthly {money(required)} from next month through the target month, ignoring interest.</Copy>}
+              {g.contributions?.map((c,i)=><Copy key={i}>{c.date} · {money(c.amount)}</Copy>)}
+              {g.targetDate && <Copy>Target date {g.targetDate}</Copy>}
               <Label>Saved so far</Label>
               <Value>{money(g.saved)}</Value>
               <Copy>Target {money(g.target)}</Copy>

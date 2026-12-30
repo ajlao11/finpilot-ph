@@ -37,6 +37,8 @@ export function debtPlan(
   budget: number,
   method: "avalanche" | "snowball" = "avalanche",
   horizon = 600,
+  firstExtra = 0,
+  priority: string[] = [],
 ): DebtPlan {
   const debts = accounts
     .filter((a) => a.type === "credit" && a.balance > 0)
@@ -57,22 +59,23 @@ export function debtPlan(
     unknownMinimum,
   });
   if (!remaining()) return result("paid");
-  if (!Number.isSafeInteger(budget) || budget <= 0)
+  if (!Number.isSafeInteger(budget) || budget < 0 || firstExtra < 0 || !Number.isSafeInteger(budget+firstExtra))
     return result("insufficient");
   for (let month = 1; month <= horizon; month++) {
     const active = debts.filter((a) => a.balance > 0);
     const fees = active.map((a) =>
-      Math.round((a.balance * a.monthlyRate) / 10000),
+      roundedRate(a.balance, a.monthlyRate),
     );
     const monthInterest = fees.reduce((s, n) => s + n, 0);
     const minimum = active.reduce(
       (s, a, i) => s + Math.min(a.balance + fees[i], a.minimumDue ?? 0),
       0,
     );
-    if (budget < minimum || (budget <= monthInterest && remaining() > 0))
+    const available = budget + (month===1 ? firstExtra : 0);
+    if (available < minimum || (available <= monthInterest && remaining() > 0))
       return result("insufficient");
     active.forEach((a, i) => (a.balance += fees[i]));
-    let left = budget;
+    let left = available;
     const allocations: Record<string, number> = {};
     for (const a of active) {
       const p = Math.min(a.balance, a.minimumDue ?? 0);
@@ -81,7 +84,7 @@ export function debtPlan(
       allocations[a.id] = p;
     }
     active.sort((a, b) =>
-      method === "avalanche"
+      priority.length ? priority.indexOf(a.id) - priority.indexOf(b.id) : method === "avalanche"
         ? b.monthlyRate - a.monthlyRate || a.balance - b.balance
         : a.balance - b.balance || b.monthlyRate - a.monthlyRate,
     );
@@ -91,7 +94,7 @@ export function debtPlan(
       left -= p;
       allocations[a.id] += p;
     }
-    const payment = budget - left;
+    const payment = available - left;
     paid += payment;
     interest += monthInterest;
     rows.push({
@@ -105,6 +108,16 @@ export function debtPlan(
   }
   return result("horizon");
 }
+/** Equal end-of-month deposits through the target month, excluding interest. */
+export function requiredContribution(goal: Goal, month = currentMonth()) {
+  if (!goal.targetDate) return null;
+  const [y,m] = month.split("-").map(Number);
+  const [ty,tm] = goal.targetDate.split("-").map(Number);
+  const periods = (ty-y)*12+tm-m;
+  if (goal.saved>=goal.target) return 0;
+  return periods>0 ? Math.ceil((goal.target-goal.saved)/periods) : null;
+}
+
 export function savingsPlan(goal: Goal, horizon = 600) {
   let balance = goal.saved,
     interest = 0,
@@ -113,7 +126,7 @@ export function savingsPlan(goal: Goal, horizon = 600) {
   if (balance >= goal.target)
     return { months, balance, interest, contributions, reached: true };
   for (; months < horizon && balance < goal.target; months++) {
-    const earned = Math.round((balance * goal.annualNetRate) / 120000);
+    const earned = roundedRate(balance, goal.annualNetRate, 120000);
     balance += earned;
     interest += earned;
     const deposit = Math.min(
@@ -137,19 +150,20 @@ export function monthSummary(
   expenses: Expense[],
   month: string,
 ) {
-  const active = bills.filter((b) => b.startMonth <= month);
+  const active = bills.filter((b) => b.startMonth === month || (b.monthly !== false && b.startMonth < month));
   const paid = active
     .filter((b) => b.paidMonths.includes(month))
     .reduce((s, b) => s + b.amount, 0);
   const planned = active.reduce((s, b) => s + b.amount, 0);
-  const actual = expenses.filter((e) => e.date.startsWith(month + "-"));
+  const actual = expenses.filter((e) => (e.kind ?? "expense") === "expense" && e.date.startsWith(month + "-"));
   const other = actual.reduce((s, e) => s + e.amount, 0);
-  const byCategory: Record<string, number> = {};
+  const byCategory: Record<string, number> = Object.create(null);
   for (const b of active.filter((b) => b.paidMonths.includes(month)))
     byCategory[b.category] = (byCategory[b.category] ?? 0) + b.amount;
   for (const e of actual)
     byCategory[e.category] = (byCategory[e.category] ?? 0) + e.amount;
   return {
+    income: expenses.filter(e => e.kind === "income" && e.date.startsWith(month + "-")).reduce((s,e) => s + e.amount, 0),
     planned,
     paid,
     unpaid: planned - paid,
@@ -174,4 +188,19 @@ export function upcomingStatements(
       // Due-day is a reminder, not an assertion of the issuer's current statement deadline.
       dueDay: a.dueDay,
     }));
+}
+
+/** Split whole units before multiplication to avoid unsafe products at high balances. */
+function roundedRate(amount: number, bps: number, divisor = 10000) {
+  return Math.floor(amount / divisor) * bps + Math.round((amount % divisor) * bps / divisor);
+}
+export function annualInterest(balance: number, rate: number, tax: number) {
+  const gross = roundedRate(balance, rate);
+  return { gross, net: gross - roundedRate(gross, tax) };
+}
+
+export function recordPayment(card: Account, date: string, amount: number): Account {
+  if (card.type !== "credit" || !Number.isSafeInteger(amount) || amount <= 0 || amount > card.balance)
+    throw Error("Invalid payment");
+  return { ...card, balance: card.balance - amount, payments: [...(card.payments ?? []), { date, amount }] };
 }

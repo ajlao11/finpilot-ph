@@ -4,6 +4,7 @@ import {
   Text,
   Pressable,
   ScrollView,
+  KeyboardAvoidingView, Platform,
   useWindowDimensions,
   ActivityIndicator,
 } from "react-native";
@@ -14,6 +15,7 @@ import { useTheme } from "./theme";
 import { useFinance } from "../data/store";
 const nav = [
   { title: "Overview", path: "/", icon: "◈" },
+  { title: "Calendar", path: "/calendar", icon: "▦" },
   { title: "Accounts", path: "/accounts", icon: "▣" },
   { title: "Strategy", path: "/strategy", icon: "▲" },
   { title: "Savings", path: "/savings", icon: "◎" },
@@ -26,7 +28,7 @@ export function AppShell() {
   const desktop = width >= 900;
   const t = useTheme();
   const path = usePathname();
-  const { data, ready, error } = useFinance();
+  const { ready, error } = useFinance();
   const navigation = nav
     .filter((n) => desktop || n.path !== "/settings")
     .map((n) => (
@@ -87,7 +89,7 @@ export function AppShell() {
             {navigation}
             <View style={{ flex: 1 }} />
             <Text style={{ color: t.navText, fontSize: 12 }}>
-              Local-first · PHP
+              Signed in · PHP
             </Text>
           </View>
         )}
@@ -117,7 +119,7 @@ export function AppShell() {
               style={{ flexDirection: "row", alignItems: "center", gap: 9 }}
             >
               <Text style={{ color: t.muted, fontSize: 11, fontWeight: "600" }}>
-                {data.demo ? "DEMO" : "LOCAL"} · PHP
+                Synced · PHP
               </Text>
               {!desktop && (
                 <Pressable
@@ -143,6 +145,7 @@ export function AppShell() {
               <ActivityIndicator color={t.accent} />
             </View>
           )}
+          <KeyboardAvoidingView style={{flex:1}} behavior={Platform.OS==="ios"?"padding":undefined}>
           <ScrollView
             style={!ready ? { display: "none" } : undefined}
             keyboardShouldPersistTaps="handled"
@@ -157,6 +160,7 @@ export function AppShell() {
               <Slot />
             </View>
           </ScrollView>
+          </KeyboardAvoidingView>
           {!desktop && (
             <View style={{ backgroundColor: t.nav, paddingVertical: 5 }}>
               <ScrollView
