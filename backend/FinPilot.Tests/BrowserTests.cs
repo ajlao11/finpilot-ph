@@ -39,6 +39,7 @@ public class BrowserTests
         await using var app = new WebApplicationFactory<Program>().WithWebHostBuilder(builder =>
         {
             builder.UseEnvironment("Production");
+            HostingTests.ConfigureSecrets(builder);
             builder.UseSetting("ConnectionStrings:DefaultConnection", "Host=localhost");
             builder.ConfigureServices(services =>
             {

@@ -7,18 +7,26 @@ using System.Security.Claims;
 using Microsoft.AspNetCore.Authentication.BearerToken;
 using System.Threading.RateLimiting;
 
-var builder = WebApplication.CreateBuilder(args);
-
-// Database
-var connectionString = builder.Configuration
-    .GetConnectionString("DefaultConnection")
-    ?? throw new InvalidOperationException(
-        "Database connection string is missing.");
-
-builder.Services.AddDbContext<ApplicationDbContext>(options =>
+var migrate = args is ["--migrate"];
+var builder = WebApplication.CreateBuilder(migrate ? [] : args);
+var database = Hosting.Database(builder.Configuration, builder.Environment.IsStaging());
+if (migrate)
 {
-    options.UseNpgsql(connectionString);
-});
+    if (!builder.Environment.IsStaging())
+        throw new InvalidOperationException("The beta migration command only runs in Staging.");
+    var options = new DbContextOptionsBuilder<ApplicationDbContext>()
+        .UseNpgsql(database.ConnectionString, pg => pg.CommandTimeout(180)).Options;
+    await using var db = new ApplicationDbContext(options);
+    await db.Database.OpenConnectionAsync();
+    if (db.Database.GetDbConnection().Database != database.Database)
+        throw new InvalidOperationException("Migration target mismatch.");
+    await db.Database.MigrateAsync();
+    return;
+}
+Hosting.Configure(builder);
+builder.Services.AddDbContext<ApplicationDbContext>(o => o.UseNpgsql(database.ConnectionString));
+builder.Services.AddHttpClient("Mail", c => c.Timeout = TimeSpan.FromSeconds(15))
+    .ConfigurePrimaryHttpMessageHandler(() => new HttpClientHandler { AllowAutoRedirect = false });
 
 // Identity and authentication
 builder.Services.AddIdentityApiEndpoints<ApplicationUser>()
@@ -84,6 +92,20 @@ if (app.Environment.IsDevelopment())
 
 else
 {
+    if (app.Services.GetService<ForwardedHeadersOptions>() is { } forwarding)
+        app.UseForwardedHeaders(forwarding);
+    var trustedHost = Hosting.MailOrigin(app.Configuration).Host;
+    app.Use(async (context, next) =>
+    {
+        var host = context.Request.Host.Host;
+        if (!string.Equals(host, trustedHost, StringComparison.OrdinalIgnoreCase) &&
+            !(host == "healthcheck.railway.app" && context.Request.Path.StartsWithSegments("/health")))
+        {
+            context.Response.StatusCode = 400;
+            return;
+        }
+        await next();
+    });
     app.UseHsts();
     app.Use(async (context, next) =>
     {
@@ -181,6 +203,25 @@ app.MapGet("/health", () => Results.Ok(new
     status = "ok",
     mode = "authenticated-planner"
 }));
+
+app.MapGet("/health/ready", async (ApplicationDbContext db,
+    Microsoft.AspNetCore.DataProtection.IDataProtectionProvider protection, CancellationToken aborted) =>
+{
+    using var deadline = CancellationTokenSource.CreateLinkedTokenSource(aborted);
+    deadline.CancelAfter(TimeSpan.FromSeconds(5));
+    try
+    {
+        if ((await db.Database.GetPendingMigrationsAsync(deadline.Token)).Any())
+            return Results.StatusCode(503);
+        var probe = protection.CreateProtector("PUNDO.readiness");
+        probe.Unprotect(probe.Protect(new byte[] { 1 }));
+        return Results.Ok(new { status = "ready" });
+    }
+    catch (Exception)
+    {
+        return Results.StatusCode(503);
+    }
+});
 
 // Debt strategy
 app.MapPost("/api/strategy/debt", (

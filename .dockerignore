@@ -1,0 +1,16 @@
+# Only files needed to compile the API and its embedded catalog.
+**
+!backend/FinPilot.Api/FinPilot.Api.csproj
+!backend/FinPilot.Api/*.cs
+!backend/FinPilot.Api/Data/*.cs
+!backend/FinPilot.Api/Models/*.cs
+!backend/FinPilot.Api/Migrations/*.cs
+!backend/FinPilot.Api/Catalog/20261231.json
+!backend/FinPilot.Api/Catalog/20261231-review.json
+!backend/FinPilot.Api/Catalog/20261231-benefits.json
+
+**/bin/
+**/obj/
+**/.env*
+**/*.pfx
+**/*.pem

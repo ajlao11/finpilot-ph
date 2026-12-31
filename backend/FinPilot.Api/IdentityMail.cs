@@ -5,15 +5,18 @@ using FinPilot.Api.Models;
 
 namespace FinPilot.Api;
 
-public sealed class IdentityMail(IConfiguration config, IWebHostEnvironment env) : IEmailSender<ApplicationUser>
+public sealed class IdentityMail(IConfiguration config, IWebHostEnvironment env, IHttpClientFactory clients) : IEmailSender<ApplicationUser>
 {
     public Task SendConfirmationLinkAsync(ApplicationUser user, string email, string link)
     {
         if (config["Mail:PublicOrigin"] is null && env.IsDevelopment())
             return Task.CompletedTask;
-        var trusted = new Uri(config["Mail:PublicOrigin"]!);
-        if (trusted.Scheme != "https") throw new InvalidOperationException("HTTPS mail origin required.");
-        var url = new Uri(trusted, new Uri(WebUtility.HtmlDecode(link)).PathAndQuery);
+        var trusted = Hosting.MailOrigin(config);
+
+        var original = new Uri(WebUtility.HtmlDecode(link));
+        if (original.AbsolutePath != "/api/auth/confirmEmail")
+            throw new InvalidOperationException("Unexpected verification path.");
+        var url = new Uri(trusted, "/api/auth/confirmEmail" + original.Query);
         return Send(email, "Confirm your PUNDO email", "Open this link to verify your address: " + url.AbsoluteUri);
     }
 
@@ -25,6 +28,16 @@ public sealed class IdentityMail(IConfiguration config, IWebHostEnvironment env)
 
     private async Task Send(string email, string subject, string body)
     {
+        if (config["Mail:ResendApiKey"] is { Length: > 0 } key)
+        {
+            using var request = new HttpRequestMessage(HttpMethod.Post, "https://api.resend.com/emails");
+            request.Headers.Authorization = new("Bearer", key);
+            request.Content = JsonContent.Create(new { from = config["Mail:From"], to = new[] { email }, subject, text = body });
+            using var response = await clients.CreateClient("Mail").SendAsync(request);
+            if (!response.IsSuccessStatusCode)
+                throw new InvalidOperationException("Verification email service rejected the request.");
+            return;
+        }
         if (env.IsDevelopment() && config["Mail:Host"] is null) return;
         using var smtp = new SmtpClient(config["Mail:Host"]!, config.GetValue("Mail:Port", 587))
         {
