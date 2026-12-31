@@ -10,7 +10,10 @@ const web = Platform.OS === "web";
 const cookies = web && !__DEV__;
 const base = cookies ? "" : process.env.EXPO_PUBLIC_API_URL ||
   (__DEV__ ? Platform.OS === "android" ? "http://10.0.2.2:5080" : "http://localhost:5080" : "");
-const key = "finpilot.session.v1";
+// Never submit a cached production or development session to a beta server.
+const key = process.env.EXPO_PUBLIC_PUNDO_PREVIEW === "1" && !web
+  ? "pundo.preview." + base.replace(/[^a-zA-Z0-9.-]/g, "_") + ".session.v1"
+  : "finpilot.session.v1";
 const Context = createContext<{ client: Client; user: User } | null>(null);
 export function useAuth() {
   const auth = useContext(Context);

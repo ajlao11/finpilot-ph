@@ -4,6 +4,7 @@
     "preview": {
       "distribution": "internal",
       "environment": "preview",
+      "env": { "EXPO_PUBLIC_PUNDO_PREVIEW": "1" },
       "android": {
         "buildType": "apk"
       }
