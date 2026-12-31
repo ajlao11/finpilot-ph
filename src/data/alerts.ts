@@ -19,7 +19,7 @@ export async function scheduleAlerts(rows: Occurrence[], days: number) {
     .map(e=>Date.parse(e.date+"T09:00:00+08:00")-days*86400000).filter(time=>time>Date.now()));
   for (const time of dates) {
     await notifications.scheduleNotificationAsync({
-      content:{title:"FinPilot PH",body:"Review your calendar."},
+      content:{title:"PUNDO",body:"Review your calendar."},
       trigger:{type:notifications.SchedulableTriggerInputTypes.DATE,date:new Date(time),channelId:"calendar"}
     });
   }

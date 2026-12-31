@@ -1,244 +1,134 @@
-import { useEffect } from "react";
-import { useFinance } from "../data/store";
+import { HelpButton } from "../ui/help";
+import { useEffect, useState } from "react";
+import { ProductGrid } from "./product-grid";
 import { useAuth } from "../data/auth";
+import { useFinance } from "../data/store";
 import { annualInterest } from "../domain/finance";
-import { useState } from "react";
-import { Linking, View } from "react-native";
-import { cardProducts, savingsProducts } from "../data/catalog";
 import {
-  Button,
-  Choices,
-  Copy,
-  Field,
-  Grid,
-  Heading,
-  Label,
-  Page,
-  Panel,
-  Row,
-  Value,
-  ErrorText,
-} from "../ui/components";
+  category, feeOptions, initialFilters, pageOf, sorting, tabs, toggleItem, type Listing,
+} from "../domain/marketplace";
 import { money, parseMoney, parseRate } from "../domain/money";
-export default function Explore() {
-  const [section, setSection] = useState<"Credit cards" | "Savings accounts" | "Directory">(
-      "Directory",
-    ),
-    [filter, setFilter] = useState<
-      "All" | "Rewards" | "Cashback" | "No annual fee"
-    >("All"),
-    [q, setQ] = useState(""),
-    [compare, setCompare] = useState<string[]>([]),
-    [principal, setPrincipal] = useState("10000"),
-    [tax, setTax] = useState("20"),
-    [error, setError] = useState("");
-  const term = q.toLowerCase().trim(),
-    balance = parseMoney(principal),
-    taxRate = parseRate(tax);
-  const cards = cardProducts.filter(
-    (c) =>
-      (filter === "All" || filter === c.category) &&
-      (c.name + " " + c.bank).toLowerCase().includes(term),
-  );
-  const deposits = savingsProducts
-    .filter((c) => (c.name + " " + c.bank).toLowerCase().includes(term))
-    .sort((a, b) => (b.rate ?? -1) - (a.rate ?? -1));
-  const open = (url: string) => {
-    setError("");
-    Linking.openURL(url).catch(() =>
-      setError("Unable to open source link. Check your connection."),
-    );
-  };
-  return (
-    <Page
-      title="Explore Philippine finance"
-      subtitle="Compare card benefits and savings products using a curated, source-linked catalog."
-    >
-      <Choices
-        values={["Credit cards", "Savings accounts", "Directory"] as const}
-        value={section}
-        onChange={setSection}
-      />
-      <Field
-        label="Search products or banks"
-        value={q}
-        onChangeText={setQ}
-        placeholder="e.g. BPI"
-      />
-      <ErrorText error={error} />
-      <Panel>
-        <Copy>
-          Bundled examples dated December 28, 2026 are unverified. Directory shows server records and source dates. Verify exact eligibility, fees, exclusions,
-          tax and current rates directly with each issuer. Avoid spending just
-          to qualify for rewards.
-        </Copy>
-      </Panel>
-      {section === "Directory" ? <Directory search={term} open={open} /> : section === "Credit cards" ? (
-        <>
-          <Choices
-            values={["All", "Rewards", "Cashback", "No annual fee"] as const}
-            value={filter}
-            onChange={setFilter}
-          />
-          {compare.length > 0 && (
-            <Panel>
-              <Row>
-                <Heading>Compare selected cards ({compare.length}/2)</Heading>
-                <Button
-                  title="Clear"
-                  variant="secondary"
-                  onPress={() => setCompare([])}
-                />
-              </Row>
-              <Grid>
-                {cardProducts
-                  .filter((c) => compare.includes(c.id))
-                  .map((c) => (
-                    <Panel key={c.id}>
-                      <Label>{c.bank}</Label>
-                      <Heading>{c.name}</Heading>
-                      <Copy>{c.headline}</Copy>
-                      {c.cons.map((v) => (
-                        <Copy key={v}>• {v}</Copy>
-                      ))}
-                    </Panel>
-                  ))}
-              </Grid>
-            </Panel>
-          )}
-          <Grid min={310}>
-            {cards.map((c) => (
-              <Panel key={c.id}>
-                <Label>
-                  {c.bank} · {c.category}
-                </Label>
-                <Heading>{c.name}</Heading>
-                <Value>{c.headline}</Value>
-                <Label>Advantages</Label>
-                {c.pros.map((v) => (
-                  <Copy key={v}>+ {v}</Copy>
-                ))}
-                <Label>Considerations</Label>
-                {c.cons.map((v) => (
-                  <Copy key={v}>• {v}</Copy>
-                ))}
-                <Row>
-                  <Button title="Official terms" onPress={() => open(c.url)} />
-                  <Button
-                    title={
-                      compare.includes(c.id) ? "Remove comparison" : "Compare"
-                    }
-                    variant="secondary"
-                    disabled={!compare.includes(c.id) && compare.length >= 2}
-                    onPress={() =>
-                      setCompare((old) =>
-                        old.includes(c.id)
-                          ? old.filter((x) => x !== c.id)
-                          : [...old, c.id],
-                      )
-                    }
-                  />
-                </Row>
-              </Panel>
-            ))}
-          </Grid>
-          {cards.length === 0 && <Copy>No results.</Copy>}
-        </>
-      ) : (
-        <>
-          <Panel>
-            <Heading>Illustrative annual interest calculator</Heading>
-            <Grid>
-              <Field
-                label="Example deposit (₱)"
-                value={principal}
-                onChangeText={setPrincipal}
-                keyboardType="decimal-pad"
-              />
-              <Field
-                label="Assumed withholding tax (%)"
-                value={tax}
-                onChangeText={setTax}
-                keyboardType="decimal-pad"
-              />
-            </Grid>
-            <Copy>
-              Simple gross interest at shown base rate, less entered estimated
-              tax; no compounding, tiers, promo bonuses or fees. Confirm your
-              applicable tax. Bank deposits and ordinary wallet balances are
-              different products.
-            </Copy>
-          </Panel>
-          <Grid min={310}>
-            {deposits.map((s) => (
-              <Panel key={s.id}>
-                <Label>
-                  {s.bank} · {s.kind}
-                </Label>
-                <Heading>{s.name}</Heading>
-                <Value>{s.headline}</Value>
-                <Copy>{s.conditions}</Copy>
-                {s.rate !== null && balance !== null && taxRate !== null && (
-                  <>
-                    <Label>Illustrative net annual interest</Label>
-                    <Heading>
-                      {money(
-                        annualInterest(balance, Math.round(s.rate * 100), taxRate).net,
-                      )}
-                    </Heading>
-                  </>
-                )}
-                <Button title="Check bank terms" onPress={() => open(s.url)} />
-              </Panel>
-            ))}
-          </Grid>
-          {deposits.length === 0 && <Copy>No results.</Copy>}
-        </>
-      )}
-    </Page>
-  );
+import { Button, Choices, Copy, Field, Heading, Label, Page, Panel, Row } from "../ui/components";
+import { useTheme } from "../ui/theme";
+import ProductDetails from "./product-details";
+
+function options(values:string[]) {
+  return ["All", ...Array.from(new Set(values)).sort()];
 }
 
-type Product = {
-  id?: string;
-  name: string; type: string; source: string; provider?: string; verified?: string;
-  annualFee?: number; conditions?: string; eligibility?: string; travel?: string; cashback?: string;
-  rewards?: string; advantages?: string; disadvantages?: string;
-  baseRate?: number; promoRate?: number; balanceLimit?: number;
-};
-function Directory({ search, open }: { search: string; open: (url: string) => void }) {
-  const { client } = useAuth();
+export default function Explore() {
+  const {client} = useAuth();
   const {data,update} = useFinance();
+  const t = useTheme();
+  const [catalog,setCatalog] = useState<Listing[]>();
+  const [failed,setFailed] = useState(false);
+  const [revision,reload] = useState(0);
+  const [tab,setTab] = useState<typeof tabs[number]>("Credit Cards");
+  const [filters,setFilters] = useState(initialFilters);
+  const [expanded,setExpanded] = useState(false);
+  const [page,setPage] = useState(1);
+  const [compare,setCompare] = useState<string[]>([]);
+  const [opened,setOpened] = useState<Listing[]>([]);
+  const [principal,setPrincipal] = useState("10000");
+  const [tax,setTax] = useState("20");
+  const [calculator,setCalculator] = useState(false);
+
+  useEffect(()=>{
+    let active=true;
+    setFailed(false);
+    setCatalog(undefined);
+    client.api<Listing[]>("v1/products").then(rows=>{
+      if (!Array.isArray(rows)) throw Error("Unexpected catalog response");
+      if (active) setCatalog(rows);
+    }).catch(()=>{if(active)setFailed(true);});
+    return ()=>{active=false;};
+  },[client,revision]);
+
+  function filter(change: Partial<typeof filters>) {
+    setFilters(old=>({...old,...change}));
+    setPage(1);
+  }
   const favorites = data.settings.favorites ?? [];
-  const [products, setProducts] = useState<Product[]>();
-  const [failed, setFailed] = useState(false);
-  useEffect(() => {
-    let active = true;
-    Promise.all([
-      client.api<{ products: Product[]; checkedDate: string }>("v1/catalog"),
-      client.api<{ id:string; details: Product }[]>("v1/products"),
-    ]).then(([starter, managed]) => {
-      if (active) setProducts([...managed.map(row => ({...row.details,id:row.id})),
-        ...starter.products.map(p => ({ ...p, conditions: "Source checked " + starter.checkedDate + ". Terms unverified." }))]);
-    }).catch(() => { if (active) setFailed(true); });
-    return () => { active = false; };
-  }, [client]);
-  if (failed) return <Copy>Could not load products. Reopen Directory to retry.</Copy>;
-  if (!products) return <Copy>Loading directory…</Copy>;
-  const list = products.filter(p => [p.name, p.provider, p.type].join(" ").toLowerCase().includes(search)).sort((a,b)=>Number(favorites.includes(b.id??""))-Number(favorites.includes(a.id??"")) || a.name.localeCompare(b.name));
-  if (!list.length) return <Copy>No matching providers or products.</Copy>;
-  return <Grid min={310}>{list.map((p, i) => <Panel key={i}>
-    <Label>{p.provider} · {p.type}</Label>
-    <Heading>{p.name}</Heading>
-    <Copy>{p.verified ? "Verified " + p.verified : "Unverified"}</Copy>
-    {p.annualFee != null && <Copy>Annual fee {money(p.annualFee)}</Copy>}
-    {p.baseRate != null && <Copy>Base {p.baseRate / 100}%</Copy>}
-    {p.promoRate != null && <Copy>Promotional {p.promoRate / 100}%</Copy>}
-    {p.balanceLimit != null && <Copy>Balance limit {money(p.balanceLimit)}</Copy>}
-    {(["rewards", "cashback", "travel", "eligibility", "advantages", "disadvantages", "conditions"] as const)
-      .map(key => p[key] ? <Copy key={key}>{key.toUpperCase()} · {p[key]}</Copy> : null)}
-    {p.id && <Button title={favorites.includes(p.id)?"Unbookmark":"Bookmark"} variant="secondary" onPress={()=>
-      update(s=>({...s,settings:{...s.settings,favorites:favorites.includes(p.id!)?favorites.filter(id=>id!==p.id):[...favorites,p.id!]}}))}/>}
-    <Button title="Provider source" onPress={() => open(p.source)} />
-  </Panel>)}</Grid>;
+  const credit = tab==="Credit Cards";
+  const pool = (catalog??[]).filter(r=>(r.details.type==="credit")===credit);
+  const selected = pool.filter(r=>compare.includes(r.id));
+  const result = pageOf(pool,filters,favorites,page);
+  const balance = parseMoney(principal), taxRate = parseRate(tax);
+  const nav = <Row>
+    <Button title="Previous" variant="secondary" disabled={result.current<=1}
+      onPress={()=>setPage(result.current-1)}/>
+    <Label>Page {result.current} of {result.pages}</Label>
+    <Button title="Next" variant="secondary" disabled={result.current>=result.pages}
+      onPress={()=>setPage(result.current+1)}/>
+  </Row>;
+  return <Page title="Explore" subtitle="Compare Philippine financial products. Check issuer terms before applying. Approval is never guaranteed.">
+    <Choices values={tabs} value={tab} onChange={v=>{
+      setTab(v); filter(initialFilters); setCompare([]); setExpanded(false);
+    }}/>
+    {failed ? <Panel>
+      <Heading>Catalog unavailable</Heading>
+      <Copy>Check your connection and the API catalog migration.</Copy>
+      <Button title="Retry" onPress={()=>reload(n=>n+1)}/>
+    </Panel> : !catalog ? <Copy>Loading catalog...</Copy> : <>
+      <Panel>
+        <Field label="Search products or providers" value={filters.search}
+          onChangeText={search=>filter({search})} placeholder={credit?"Bank, card or network":"Bank, wallet or account"}/>
+        <Row>
+          <Button title={expanded?"Hide filters":"Filters"} variant="secondary" onPress={()=>setExpanded(!expanded)}/>
+          <Button title={filters.favorites?"Show all":"Favorites"} variant={filters.favorites?"primary":"secondary"}
+            onPress={()=>filter({favorites:!filters.favorites})}/>
+          <Button title="Reset" variant="secondary" onPress={()=>filter(initialFilters)}/>
+          <Button title="Refresh" variant="secondary" onPress={()=>reload(n=>n+1)}/>
+        </Row>
+        {expanded && <>
+          <Label>Provider</Label>
+          <Choices values={options(pool.map(r=>r.details.provider))} value={filters.provider} onChange={provider=>filter({provider})}/>
+          <Label>Category</Label>
+          <Choices values={options(pool.map(r=>category(r.details)))} value={filters.category} onChange={category=>filter({category})}/>
+          <Label>Availability</Label>
+          <Choices values={["All","active","unverified","legacy","discontinued"]} value={filters.status} onChange={status=>filter({status})}/>
+          {credit && <>
+            <Label>Principal annual fee</Label>
+            <Choices values={feeOptions} value={filters.fee} onChange={fee=>filter({fee})}/>
+            <Copy>Unknown includes monthly and non-PHP charges. Open details for billing terms.</Copy>
+          </>}
+        </>}
+        {!credit && <>
+          <Label>Sort by base annual rate</Label>
+          <Choices values={sorting} value={filters.sort} onChange={sort=>filter({sort})}/>
+          <Button title={calculator?"Hide estimate":"Estimate annual interest"} variant="secondary" onPress={()=>setCalculator(!calculator)}/>
+          {calculator && <>
+            <HelpButton topic="rates" label="How interest is estimated"/>
+            <Field label="Example deposit (PHP)" value={principal} onChangeText={setPrincipal} keyboardType="decimal-pad"/>
+            <Field label="Assumed withholding tax (%)" value={tax} onChangeText={setTax} keyboardType="decimal-pad"/>
+            <Copy>Simple annual estimate using the published base rate and your tax assumption. Excludes compounding, promotions and fees. Wallet funds are separate from bank deposits.</Copy>
+            {(balance===null||taxRate===null) && <Copy color={t.danger}>Enter a valid amount and a tax rate from 0 to 100%.</Copy>}
+          </>}
+        </>}
+      </Panel>
+      {selected.length>0 && <Panel>
+        <Heading>Comparison ({selected.length}/2)</Heading>
+        <Copy>{selected.map(r=>r.details.provider+" "+r.details.name).join(" / ")}</Copy>
+        <Row>
+          <Button title="Compare products" disabled={selected.length!==2} onPress={()=>setOpened(selected)}/>
+          <Button title="Clear selection" variant="secondary" onPress={()=>setCompare([])}/>
+        </Row>
+      </Panel>}
+      <Heading>{result.total} of {pool.length} products</Heading>
+      <Copy>{[filters.provider,filters.category,filters.status,filters.fee].filter(v=>v!=="All"&&v!=="Any fee").join(" / ") || "All providers and categories"}{filters.favorites?" / Favorites":""}</Copy>
+      {result.pages>1 && nav}
+      {!result.total && <Copy>{pool.length?"No matches. Reset the filters or try another search.":"No products in this section. Check the database import."}</Copy>}
+      <ProductGrid rows={result.items} compare={compare} favorites={favorites}
+        open={row=>setOpened([row])}
+        toggleCompare={id=>setCompare(ids=>toggleItem(ids,id,2))}
+        toggleFavorite={id=>update(s=>({...s,settings:{...s.settings,favorites:toggleItem(s.settings.favorites??[],id)}}))}
+        estimate={({details:p})=>calculator && p.type==="bank" && p.status==="active" &&
+          p.baseRate!=null && balance!==null && taxRate!==null &&
+          <Copy>{(p.minimumBalance!=null && balance<p.minimumBalance) || (p.balanceLimit!=null && balance>p.balanceLimit)
+            ? "Outside the base tier. Check the balance rules."
+            : "Estimated net annual interest "+money(annualInterest(balance,p.baseRate,taxRate).net)}</Copy>}/>
+      {result.pages>1 && nav}
+    </>}
+    {opened.length>0 && <ProductDetails rows={opened} close={()=>setOpened([])}/>}
+  </Page>;
 }

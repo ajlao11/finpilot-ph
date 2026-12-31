@@ -1,3 +1,4 @@
+import { HelpButton } from "../ui/help";
 import { annualInterest, recordPayment } from "../domain/finance";
 import { dateValid, localDate } from "../domain/money";
 import { useState } from "react";
@@ -255,6 +256,7 @@ export default function Accounts() {
             Never enter full card numbers, PINs, CVVs or banking passwords.
             Avoid tracking the same debit and bank account balance twice.
           </Copy>
+          <HelpButton topic={draft.type==="credit"?"cards":"accounts"} label="Help with account fields"/>
           <ErrorText error={error} />
           <Row>
             <Button title="Save account" onPress={save} />
@@ -295,7 +297,7 @@ export default function Accounts() {
                 </Row>
                 <Progress
                   value={(a.balance / a.limit) * 100}
-                  color={a.balance / a.limit > 0.3 ? t.warn : t.accent}
+                  color={a.balance / a.limit > 0.3 ? t.warn : t.chart.fill}
                 />
                 <Copy>
                   Available credit: {money(a.limit - a.balance)} ·{" "}

@@ -1,5 +1,6 @@
 import React, { createContext, useContext, useEffect, useState } from "react";
-import { Platform, ActivityIndicator } from "react-native";
+import { Loading } from "../ui/components";
+import { Platform } from "react-native";
 import { clearAlerts } from "./alerts";
 import * as SecureStore from "expo-secure-store";
 import { ApiError, createClient, type User, type Client } from "./client";
@@ -54,7 +55,7 @@ export function AuthProvider({ children }: { children: React.ReactNode }) {
     window.addEventListener("focus", check);
     return () => window.removeEventListener("focus", check);
   }, [session]);
-  if (loading) return <ActivityIndicator style={{ flex: 1 }} />;
+  if (loading) return <Loading />;
   if (!session) return <Login notice={notice} submit={async (mode, email, password, code) => {
     if (!configured) throw Error();
     const client = makeClient();

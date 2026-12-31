@@ -1,4 +1,4 @@
-# FinPilot PH backend progress
+# PUNDO backend progress
 
 ## 2026-12-29 integration checklist
 
@@ -27,7 +27,7 @@ Use .NET 10 and dotnet-ef 10. Supply ConnectionStrings__DefaultConnection throug
     dotnet ef migrations script --idempotent --project backend/FinPilot.Api --configuration Release
     dotnet run --project backend/FinPilot.Api -c Release
 
-Review the SQL and confirm the intended database before applying migrations. For a new isolated development database, use `dotnet ef database update --project backend/FinPilot.Api --configuration Release` before running the API. No automatic migration runs at startup. InitialIdentity precedes FinanceEntries and ProductDirectory. The latter adds Entries with an owner foreign key, resource kind, GUID, JSONB payload, UTC timestamps and optimistic version. Identity user deletion cascades to owned entries. Back up before operational changes.
+Review the SQL and confirm the intended database before applying migrations. For a new isolated development database, use `dotnet ef database update --project backend/FinPilot.Api --configuration Release` before running the API. No automatic migration runs at startup. InitialIdentity precedes FinanceEntries and ProductDirectory. FinanceEntries adds Entries with an owner foreign key, resource kind, GUID, JSONB payload, UTC timestamps and optimistic version. Identity user deletion cascades to owned entries. Back up before operational changes.
 
 ### Authentication
 
@@ -56,7 +56,7 @@ All routes below require authentication. Prefix paths with /api/v1. Use integer 
 - GET /dashboard?month=2026-12 returns current liquid balances, debt, limits, available credit, utilization in bps, goal totals and planned contributions alongside the requested month's billed, unpaid, spending and category totals. Spending covers expenses only. Available credit can be negative. Goals and credit never increase liquid totals.
 - GET /debt?budget=500000&method=avalanche uses up to 50 outstanding cards. Also supports snowball. POST /api/strategy/debt retains the original stateless contract. Both reserve known minimums, model missing minimums as zero and flag their IDs. Check actual statements. Estimates assume fixed rates, interest before payments and no new debt for up to 600 months.
 - GET /goals/{id}/projection estimates months, interest, deposits and ending balance. Assumes constant net annual rate, monthly compounding and capped month-end deposits. Check reached at the 600-month horizon. Contributions are plans, not transfers.
-- GET /catalog accepts optional type (credit or wallet) and q (name substring). Static directory checked 2026-12-28 using [BPI](https://www.bpi.com.ph/personal/cards/credit-cards/bpi-blue-mastercard), [Maya](https://www.maya.ph/) and [GCash](https://www.gcash.com/). No live rates, underwriting or approval promises.
+- GET /catalog provides the legacy wrapper over the same database records used by GET /products. See API_DOCUMENTATION.md for import and versioned updates.
 
 ### Remaining limits
 
@@ -64,6 +64,6 @@ The dashboard reads the owner's history into memory. Larger histories will need 
 
 ## Current integration pass
 
-See [test results](TEST_RESULTS.md) for the latest checks. Calendar.cs adds derived events, versioned reminder CRUD and owner-only export. Postings.cs implements atomic linked transactions with EF concurrency tokens. Finance.cs extends the existing resource DTOs and dashboard. The existing InitialIdentity, FinanceEntries and ProductDirectory migrations suffice. No application database migration or reset was performed. Retain older API examples above for compatibility.
+See [test results](TEST_RESULTS.md) for the latest checks. Calendar.cs adds derived events, versioned reminder CRUD and owner-only export. Postings.cs implements atomic linked transactions with EF concurrency tokens. Finance.cs extends the existing resource DTOs and dashboard. For the marketplace upgrade, apply ProductDirectory, Marketplace, CatalogReview and ProductTerms after FinanceEntries. The local catalog was updated without resetting the database. Retain older API examples above for compatibility.
 
 Outstanding work includes audited reversals, immutable statement history, automatic reconciliation of funding accounts for bill and card payments, normalized references for account links and retention controls.

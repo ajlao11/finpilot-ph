@@ -1,5 +1,7 @@
 import React, { createContext, useContext, useEffect, useRef, useState } from "react";
-import { ActivityIndicator, Button, Text, View } from "react-native";
+import { View } from "react-native";
+import { Button, ErrorText, Loading } from "../ui/components";
+import { ThemeProvider, useTheme } from "../ui/theme";
 import { useAuth } from "./auth";
 import { ApiError } from "./client";
 import { repository } from "./remote";
@@ -13,6 +15,7 @@ type Store = {
 };
 const Context = createContext<Store | null>(null);
 export function FinanceProvider({ children }: { children: React.ReactNode }) {
+  const t = useTheme();
   const { client } = useAuth();
   const [data, setData] = useState<FinanceState>();
   const [error, setError] = useState<string | null>(null);
@@ -30,12 +33,12 @@ export function FinanceProvider({ children }: { children: React.ReactNode }) {
       });
     return () => { active = false; };
   }, [remote, attempt]);
-  if (!data) return <View style={{ flex: 1, justifyContent: "center", alignItems: "center", gap: 12 }}>
+  if (!data) return <View style={{ flex: 1, padding:20, backgroundColor:t.bg, justifyContent: "center", alignItems: "center", gap: 12 }}>
     {error ? <>
-      <Text>{error}</Text>
+      <ErrorText error={error}/>
       <Button title="Reload" onPress={() => { setError(null); setAttempt(x => x + 1); }} />
       <Button title="Sign out" onPress={() => client.logout().catch(() => setError("Sign out failed. Retry when online."))} />
-    </> : <ActivityIndicator />}
+    </> : <Loading />}
   </View>;
   const update: Store["update"] = async fn => {
     if (locked.current) return;
@@ -54,7 +57,7 @@ export function FinanceProvider({ children }: { children: React.ReactNode }) {
       }
     } finally { locked.current = false; setSaving(false); }
   };
-  return <Context.Provider value={{ data, update, ready: !saving, error }}>{children}</Context.Provider>;
+  return <Context.Provider value={{ data, update, ready: !saving, error }}><ThemeProvider preference={data.settings.theme}>{children}</ThemeProvider></Context.Provider>;
 }
 export function useFinance() {
   const c = useContext(Context);

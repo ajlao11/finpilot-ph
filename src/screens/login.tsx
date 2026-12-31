@@ -1,5 +1,11 @@
-import { useState } from "react";
-import { ScrollView, View, TextInput, Text, Pressable, StyleSheet } from "react-native";
+import { HelpButton } from "../ui/help";
+import { useState, useEffect } from "react";
+import { KeyboardAvoidingView, Platform, ScrollView, View, Text } from "react-native";
+import { SafeAreaView } from "react-native-safe-area-context";
+import { StatusBar } from "expo-status-bar";
+import { Button, Copy, Field, Heading, Panel, Wordmark } from "../ui/components";
+import { useTheme } from "../ui/theme";
+import { brand, spacing } from "../ui/tokens";
 import { ApiError } from "../data/client";
 
 const labels = { login: "Sign in", register: "Create account", forgotPassword: "Request reset code",
@@ -38,37 +44,48 @@ export default function Login({ notice, submit }: {
       }
     } catch (e) {
       setMessage(e instanceof ApiError ? e.status === 429 ? "Too many attempts. Try again later." :
-        "Check your details and verification status, then try again." : "Cannot reach FinPilot. Check the server and connection.");
+        "Check your details and verification status, then try again." : "Cannot reach PUNDO. Check the server and connection.");
     } finally { setBusy(false); }
   }
-  return <ScrollView keyboardShouldPersistTaps="handled" contentContainerStyle={s.page}>
-    <View style={s.panel}>
-      <Text style={{ color: "#087765", fontWeight: "800", fontSize: 19 }}>FinPilot PH</Text>
-      <Text style={{ fontSize: 27, fontWeight: "700" }}>{labels[mode]}</Text>
-      <TextInput style={s.field} accessibilityLabel="Email" placeholder="Email" autoCapitalize="none"
-        keyboardType="email-address" autoComplete="email" value={email} onChangeText={setEmail} />
-      {mode === "resetPassword" && <TextInput style={s.field} placeholder="Reset code" autoCapitalize="none"
-        value={code} onChangeText={setCode} />}
-      {needsPassword && <TextInput style={s.field} accessibilityLabel="Password" placeholder="Password" secureTextEntry={!visible}
-        autoCapitalize="none" value={password} onChangeText={setPassword} onSubmitEditing={send} />}
-      {needsPassword && mode !== "login" && <TextInput style={s.field} accessibilityLabel="Confirm password"
-        placeholder="Confirm password" secureTextEntry={!visible} autoCapitalize="none" value={repeat} onChangeText={setRepeat} />}
-      {needsPassword && <Text accessibilityRole="button" onPress={() => setVisible(!visible)}>{visible ? "Hide password" : "Show password"}</Text>}
-      {needsPassword && mode !== "login" && <Text>Use at least six characters with upper and lowercase letters, a digit and a symbol.</Text>}
-      {!!message && <Text accessibilityLiveRegion="polite">{message}</Text>}
-      <Pressable disabled={busy} accessibilityRole="button" style={s.button} onPress={send}>
-        <Text style={{ color: "white", fontWeight: "700" }}>{busy ? "Working…" : labels[mode]}</Text>
-      </Pressable>
-      {(Object.keys(labels) as Mode[]).filter(x => x !== mode).map(x =>
-        <Pressable key={x} disabled={busy} accessibilityRole="button" onPress={() => select(x)}>
-          <Text style={{ color: "#087765", paddingVertical: 5 }}>{labels[x]}</Text>
-        </Pressable>)}
-    </View>
-  </ScrollView>;
+  const t = useTheme();
+  useEffect(()=>{
+    if (Platform.OS === "web" && typeof document !== "undefined")
+      document.title = labels[mode]+" | "+brand.name;
+  },[mode]);
+  return <SafeAreaView testID="authentication" style={{flex:1,backgroundColor:t.bg}}>
+    <StatusBar style={t.dark?"light":"dark"}/>
+    <KeyboardAvoidingView style={{flex:1}} behavior={Platform.OS==="ios"?"padding":undefined}>
+      <ScrollView keyboardShouldPersistTaps="handled" contentContainerStyle={{
+        flexGrow:1,justifyContent:"center",alignItems:"center",padding:spacing.lg
+      }}>
+        <View style={{width:"100%",maxWidth:440}}>
+          <Panel>
+            <Wordmark/>
+            <HelpButton/>
+            <View style={{height:2,backgroundColor:t.accent}}/>
+            <Heading>{labels[mode]}</Heading>
+            <Field label="Email" autoCapitalize="none" keyboardType="email-address"
+              autoComplete="email" value={email} onChangeText={setEmail}/>
+            {mode==="resetPassword" && <Field label="Reset code" autoCapitalize="none"
+              value={code} onChangeText={setCode}/>}
+            {needsPassword && <Field label="Password" secureTextEntry={!visible}
+              autoCapitalize="none" value={password} onChangeText={setPassword} onSubmitEditing={send}/>}
+            {needsPassword && mode!=="login" && <Field label="Confirm password"
+              secureTextEntry={!visible} autoCapitalize="none" value={repeat} onChangeText={setRepeat}/>}
+            {needsPassword && <Button variant="link" title={visible?"Hide password":"Show password"}
+              onPress={()=>setVisible(!visible)}/>}
+            {needsPassword && mode!=="login" &&
+              <Copy>Use at least six characters with upper and lowercase letters, a digit and a symbol.</Copy>}
+            {!!message && <Text accessibilityLiveRegion="polite" style={{...t.font.medium,color:t.text,
+              backgroundColor:t.subtle,padding:spacing.md}}>{message}</Text>}
+            <Button disabled={busy} title={busy?"Working...":labels[mode]} onPress={send}/>
+            <View style={{borderTopWidth:1,borderTopColor:t.border,paddingTop:spacing.sm}}>
+              {(Object.keys(labels) as Mode[]).filter(x=>x!==mode).map(x=>
+                <Button key={x} variant="link" title={labels[x]} disabled={busy} onPress={()=>select(x)}/>)}
+            </View>
+          </Panel>
+        </View>
+      </ScrollView>
+    </KeyboardAvoidingView>
+  </SafeAreaView>;
 }
-const s = StyleSheet.create({
-  page: { flexGrow: 1, justifyContent: "center", alignItems: "center", backgroundColor: "#eff6f5", padding: 24 },
-  panel: { width: "100%", maxWidth: 440, backgroundColor: "white", padding: 26, gap: 14, borderRadius: 20 },
-  field: { padding: 14, borderWidth: 1, borderRadius: 10, borderColor: "#9aacb8", color: "#142433" },
-  button: { backgroundColor: "#087765", padding: 16, alignItems: "center", borderRadius: 10 },
-});

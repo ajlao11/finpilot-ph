@@ -1,0 +1,144 @@
+[
+  {
+    "provider": "UnionBank",
+    "name": "Rewards Platinum Mastercard",
+    "fields": {
+      "benefitSource": "https://www.unionbankph.com/rewards-mc",
+      "rewards": "1 point per PHP 30. Earn 3x on eligible shopping and dining.",
+      "redemption": "Redeem points for statement credits or merchandise.",
+      "advantages": "No stated points earning ceiling.",
+      "disadvantages": "Redemption value depends on the reward."
+    }
+  },
+  {
+    "provider": "UnionBank",
+    "name": "Cash Back Titanium Mastercard",
+    "fields": {
+      "benefitSource": "https://www.unionbankph.com/cashback-mc",
+      "cashback": "Up to 6% on eligible groceries and 2% on eligible Meralco payments. Maximum rates require PHP 10,000 monthly outside those categories.",
+      "disadvantages": "Maximum annual rebate PHP 15,000."
+    }
+  },
+  {
+    "provider": "UnionBank",
+    "name": "Miles+ World Mastercard",
+    "fields": {
+      "benefitSource": "https://www.unionbankph.com/milesplus-mc",
+      "rewards": "1 UB mile per PHP 30.",
+      "lounge": "DragonPass membership with two eligible visits per membership year."
+    }
+  },
+  {
+    "provider": "RCBC",
+    "name": "Flex Visa",
+    "fields": {
+      "benefitSource": "https://rcbccredit.com/credit-cards/gold-and-classic-cards/flex-visa",
+      "installments": "Convert qualifying purchases for up to 36 months. Check conversion fees.",
+      "advantages": "Two selectable accelerated earning categories.",
+      "disadvantages": "Double points apply only to chosen categories."
+    }
+  },
+  {
+    "provider": "BPI",
+    "name": "Amore Cashback Card",
+    "fields": {
+      "benefitSource": "https://www.bpi.com.ph/personal/cards/credit-cards/amore-visa-classic",
+      "cashback": "Per PHP 1,000 of eligible local spending, earn 4% at supermarkets, 1% for utilities and drugstores, or 0.3% on other retail purchases.",
+      "disadvantages": "PHP 15,000 annual cashback limit. Spending below the required increment does not qualify."
+    }
+  },
+  {
+    "provider": "BPI",
+    "name": "Robinsons Cashback Card",
+    "fields": {
+      "benefitSource": "https://www.bpi.com.ph/personal/cards/credit-cards/robinsons-cashback-card-visa",
+      "shopping": "Eligible Robinsons brands and affiliates earn 1% on PHP 1,000 to 3,499 and 3% from PHP 3,500. Confirm eligible stores.",
+      "installments": "Credit-to-cash terms up to 36 months. Check rates."
+    }
+  },
+  {
+    "provider": "EastWest",
+    "name": "Visa Platinum",
+    "fields": {
+      "benefitSource": "https://www.eastwestbanker.com/cards/creditcards/visa-platinum",
+      "category": "Cashback",
+      "annualFee": 400000,
+      "supplementaryFee": 200000,
+      "waiver": "Principal fee waiver after PHP 1.5 million qualifying spend in the preceding anniversary year.",
+      "cashback": "8.88% on qualifying straight purchases including fuel, travel, dining, utilities and department stores.",
+      "disadvantages": "PHP 1,250 monthly rewards cap. Check qualifying merchant codes."
+    }
+  },
+  {
+    "provider": "Metrobank",
+    "name": "M Free",
+    "fields": {
+      "benefitSource": "https://www.metrobank.com.ph/personal/cards/credit-cards/mfree",
+      "network": "Mastercard",
+      "advantages": "No recurring annual membership charge."
+    }
+  },
+  {
+    "provider": "Metrobank",
+    "name": "Cashback Visa",
+    "fields": {
+      "benefitSource": "https://www.metrobank.com.ph/cards/credit-cards/services/cashback-calculator",
+      "source": "https://www.metrobank.com.ph/personal/cards/credit-cards/cashback",
+      "minimumIncome": 48000000,
+      "cashback": "5% on eligible groceries, telecommunications, school and bookstore purchases after PHP 12,000 of other qualifying spend. Check the rebate period.",
+      "eligibility": "Another principal credit card held at least nine months with a PHP 50,000 or higher limit."
+    }
+  },
+  {
+    "provider": "Metrobank",
+    "name": "Titanium Mastercard",
+    "fields": {
+      "benefitSource": "https://www.metrobank.com.ph/personal/cards/credit-cards/titanium",
+      "rewards": "1 point per PHP 20 with double points on eligible dining, department store and transportation charges."
+    }
+  },
+  {
+    "provider": "HSBC",
+    "name": "Premier Travel Card",
+    "fields": {
+      "benefitSource": "https://www.hsbc.com.ph/credit-cards/products/premier-travel/",
+      "rewards": "4 bonus points per PHP 20 in eligible overseas purchases.",
+      "lounge": "Participating lounges via the Life’s Premier app. Check access conditions."
+    }
+  },
+  {
+    "provider": "Maya Bank",
+    "name": "Landers Cashback Everywhere",
+    "fields": {
+      "benefitSource": "https://www.mayabank.ph/creditcard/landers/",
+      "network": "Visa",
+      "cashback": "3% at Landers, rising to 4% or 5% with qualifying total spend of PHP 20,000 or PHP 50,000. Exclusions apply.",
+      "dining": "2% in points on eligible dining.",
+      "redemption": "Use points for Landers purchases."
+    }
+  },
+  {
+    "provider": "Maya Bank",
+    "name": "Maya Black",
+    "fields": {
+      "benefitSource": "https://support.mayabank.ph/s/article/Do-I-have-to-pay-for-lounge-access",
+      "lounge": "Complimentary visits subject to qualification. Check remaining passes before travel."
+    }
+  },
+  {
+    "provider": "MariBank",
+    "name": "Mari Credit Card",
+    "fields": {
+      "benefitSource": "https://www.maribank.ph/product/mari-credit-card",
+      "fees": "Issuer advertises zero FX fees for physical store purchases abroad. Verify online and conversion charges separately."
+    }
+  },
+  {
+    "provider": "Chinabank",
+    "name": "Cash Rewards Mastercard",
+    "fields": {
+      "benefitSource": "https://www.chinabank.ph/credit-cards-cash-rewards",
+      "cashback": "Up to 6% on qualifying purchases. Check categories and limits."
+    }
+  }
+]

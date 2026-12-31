@@ -1,10 +1,11 @@
+import { HelpButton } from "../ui/help";
 import { useEffect, useState } from "react";
-import { View } from "react-native";
+import { View, useWindowDimensions } from "react-native";
 import { useFinance } from "../data/store";
 import { debtPlan, accountTotals } from "../domain/finance";
 import { currentMonth, shiftMonth, money, moneyInput, parseMoney } from "../domain/money";
 import {
-  Button,
+  Button, DataTable,
   Choices,
   Copy,
   ErrorText,
@@ -23,6 +24,7 @@ import { useTheme } from "../ui/theme";
 export default function Strategy() {
   const { data, update } = useFinance();
   const t = useTheme();
+  const desktop = useWindowDimensions().width>=1000;
   const [budget, setBudget] = useState(
       moneyInput(data.settings.monthlyDebtBudget),
     ),
@@ -51,6 +53,7 @@ export default function Strategy() {
     >
       <Panel>
         <Heading>Repayment assumptions</Heading>
+        <HelpButton topic="strategy" label="How repayment estimates work"/>
         <Field
           label="Monthly debt repayment budget (₱)"
           value={budget}
@@ -143,7 +146,13 @@ export default function Strategy() {
           new purchases or fees. Issuer interest may be calculated daily. Do not
           treat this as an exact statement payoff quote.
         </Copy>
-        {p.rows.slice(0, showAll ? 600 : 12).map((r) => (
+        {desktop && p.rows.length>0 ? <DataTable
+          headers={["Month","Payment","Interest","Remaining","Utilization","Allocation"]}
+          rows={p.rows.slice(0,showAll?600:12).map(r=>[
+            String(r.month),money(r.payment),money(r.interest),money(r.remaining),
+            totals.limit?(r.remaining/totals.limit*100).toFixed(1)+"%":"Unknown",
+            credit.filter(a=>r.allocations[a.id]>0).map(a=>a.name+" "+money(r.allocations[a.id])).join("\n")
+          ])}/> : p.rows.slice(0, showAll ? 600 : 12).map((r) => (
           <View
             key={r.month}
             style={{

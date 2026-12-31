@@ -1,45 +1,37 @@
 import React, { createContext, useContext } from "react";
-import { useColorScheme } from "react-native";
-import { useFinance } from "../data/store";
-const light = {
-  dark: false,
-  bg: "#F4F7F8",
-  panel: "#FFFFFF",
-  subtle: "#EDF3F2",
-  border: "#D9E5E2",
-  text: "#142A32",
-  muted: "#526A72",
-  accent: "#176B5D",
-  accentInk: "#FFFFFF",
-  positive: "#13765A",
-  warn: "#9B5318",
-  danger: "#AA3636",
-  nav: "#142D39",
-  navText: "#D5E7E7",
+import { useColorScheme, type TextStyle } from "react-native";
+import { useFonts } from "expo-font";
+import { Inter_400Regular } from "@expo-google-fonts/inter/400Regular";
+import { Inter_600SemiBold } from "@expo-google-fonts/inter/600SemiBold";
+import { Inter_700Bold } from "@expo-google-fonts/inter/700Bold";
+import { Inter_800ExtraBold } from "@expo-google-fonts/inter/800ExtraBold";
+import { light, resolveTheme } from "./tokens";
+
+const fonts = { Inter_400Regular, Inter_600SemiBold, Inter_700Bold, Inter_800ExtraBold };
+const system = {
+  body: {fontWeight:"400"}, medium:{fontWeight:"600"},
+  bold:{fontWeight:"700"}, display:{fontWeight:"800"},
+} satisfies Record<string,TextStyle>;
+const inter = {
+  body:{fontFamily:"Inter_400Regular"}, medium:{fontFamily:"Inter_600SemiBold"},
+  bold:{fontFamily:"Inter_700Bold"}, display:{fontFamily:"Inter_800ExtraBold"},
 };
-const dark = {
-  dark: true,
-  bg: "#101C28",
-  panel: "#1B2A38",
-  subtle: "#233745",
-  border: "#344955",
-  text: "#F0F6F5",
-  muted: "#AFC1C6",
-  accent: "#74E4B4",
-  accentInk: "#0B3028",
-  positive: "#74E4B4",
-  warn: "#F5BE83",
-  danger: "#FFA7A7",
-  nav: "#142735",
-  navText: "#D9E9E9",
-};
-const C = createContext(light);
-export function ThemeProvider({ children }: { children: React.ReactNode }) {
-  const { data } = useFinance();
-  const system = useColorScheme();
-  const darkMode =
-    data.settings.theme === "dark" ||
-    (data.settings.theme === "system" && system === "dark");
-  return <C.Provider value={darkMode ? dark : light}>{children}</C.Provider>;
+const Typography = createContext<typeof inter | typeof system>(system);
+const Colors = createContext(light);
+
+export function BrandProvider({children}:{children:React.ReactNode}) {
+  const [loaded] = useFonts(fonts);
+  return <Typography.Provider value={loaded ? inter : system}>
+    <ThemeProvider preference="system">{children}</ThemeProvider>
+  </Typography.Provider>;
 }
-export const useTheme = () => useContext(C);
+
+export function ThemeProvider({children, preference}:{
+  children:React.ReactNode; preference:"system"|"light"|"dark";
+}) {
+  const scheme = useColorScheme();
+  return <Colors.Provider value={resolveTheme(preference,scheme)}>{children}</Colors.Provider>;
+}
+export function useTheme() {
+  return {...useContext(Colors), font:useContext(Typography)};
+}

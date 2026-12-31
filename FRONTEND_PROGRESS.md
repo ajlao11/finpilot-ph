@@ -1,13 +1,13 @@
-# FinPilot PH frontend checklist
+# PUNDO frontend checklist
 
 ## Integrated
 
 - [x] An authentication boundary in the root Expo Router layout gates every route, including direct links. Login, registration, resend, forgotten password and reset modes share one form. A confirmation link completes verification through Identity.
 - [x] Development web keeps bearer tokens in memory. Native builds use [Expo SecureStore](https://docs.expo.dev/versions/latest/sdk/securestore/) for the token pair. Production web uses same-origin cookies. Refresh is shared across simultaneous 401 responses, followed by one retry. Sign-out requires server access and revokes all devices.
 - [x] FinanceProvider loads the current owner's paginated records, writes one edit at a time, then reloads authoritative data. Failed or conflicting writes prompt a reload. Invalid payloads show an error and may require re-entering the form. No legacy AsyncStorage reads, import, overwrite or cleanup. No offline edits.
-- [x] Overview, Accounts, Strategy, Savings, Bills and Settings use the authenticated store. Calculations render locally from synced records. Explore's Directory reads the API. Its comparison tools keep the existing bundled examples, now marked unverified. Catalog management is API-only.
+- [x] Overview, Accounts, Strategy, Savings, Bills and Settings use the authenticated store. Calculations render locally from synced records. Both Explore tabs use the same managed API response. Filtering precedes visible 12-item pages. See MARKETPLACE_REPORT.md for verified coverage. Catalog management is API-only.
 - [x] Money is integer PHP centavos. Rates are basis points. Estimates round to the nearest centavo. Calendar defaults use Philippine time (UTC+8). Billing reminders clamp to month end. Goal dates are targets and do not change the assumed contribution. Card payments reduce debt, and users update the funding balance separately.
-- [x] Eighteen Node tests passed, TypeScript passed, and web export completed. The PostgreSQL test exercised the actual TypeScript transport and repository via Node. This covers network behavior separately from UI gestures.
+- [x] Twenty-three Node tests passed, TypeScript passed, and web export completed. The PostgreSQL test exercised the actual TypeScript transport and repository via Node. This covers network behavior separately from UI gestures.
 
 ## Device checks still required
 

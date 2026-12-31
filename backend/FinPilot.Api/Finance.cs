@@ -106,7 +106,7 @@ public record Preferences(long MonthlyDebtBudget, long MonthlyIncome, string The
 {
     public bool Valid() => IFinanceData.Money(MonthlyDebtBudget) && IFinanceData.Money(MonthlyIncome)
         && (DisplayName == null || IFinanceData.Label(DisplayName))
-        && (Favorites == null || Favorites.Length <= 100 && Favorites.All(id => id is { Length: > 0 and <= 80 }
+        && (Favorites == null || Favorites.Length <= 1000 && Favorites.All(id => id is { Length: > 0 and <= 80 }
             && id.All(ch => char.IsAsciiLetterOrDigit(ch) || ch == '-')))
         && ReminderDays is null or 0 or 1 or 3 or 7 && Strategy is null or "avalanche" or "snowball"
         && Theme is "light" or "dark" or "system";
@@ -293,17 +293,14 @@ public static partial class Finance
                 plannedContributions = goals.Where(x => x.Saved < x.Target).Sum(x => Math.Min(x.Target - x.Saved, x.MonthlyContribution)) });
         });
 
-        api.MapGet("/catalog", (string? type, string? q) =>
+        api.MapGet("/catalog", async (ApplicationDbContext db, string? type, string? q) =>
         {
-            var products = new[] {
-                new { type = "credit", name = "BPI Rewards Card", source = "https://www.bpi.com.ph/personal/cards/credit-cards/bpi-blue-mastercard" },
-                new { type = "wallet", name = "Maya Wallet", source = "https://www.maya.ph/" },
-                new { type = "wallet", name = "GCash", source = "https://www.gcash.com/" }
-            };
-            return Results.Ok(new { checkedDate = "2026-12-28",
-                limitations = "Static starter directory. Verify eligibility, fees and terms with provider. No approval guaranteed.",
-                products = products.Where(x => (type == null || x.type == type)
-                    && x.name.Contains(q ?? "", StringComparison.OrdinalIgnoreCase)) });
+            var rows = await db.Products.AsNoTracking().Where(p => type == null || p.Type == type)
+                .OrderBy(p => p.Provider).ThenBy(p => p.Id).ToListAsync();
+            var products = rows.Select(p => p.Details).Where(p =>
+                (p.Provider + " " + p.Name).Contains(q ?? "", StringComparison.OrdinalIgnoreCase));
+            return Results.Ok(new { checkedDate = (DateOnly?)null,
+                limitations = "See each product for dates, status and individual conditions.", products });
         });
     }
 }

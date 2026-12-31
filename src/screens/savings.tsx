@@ -1,3 +1,4 @@
+import { HelpButton } from "../ui/help";
 import { useState } from "react";
 import type { Goal } from "../domain/models";
 import { useFinance } from "../data/store";
@@ -136,6 +137,7 @@ export default function Savings() {
             conservative contributions-only scenario. Goals are tracking labels,
             not additional bank balances.
           </Copy>
+          <HelpButton topic="goals" label="How savings estimates work"/>
           <ErrorText error={error} />
           <Row>
             <Button title="Save goal" onPress={save} />

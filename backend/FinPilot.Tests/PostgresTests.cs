@@ -59,11 +59,54 @@ public class PostgresTests
         (await admin.PostAsJsonAsync("/api/auth/login?useCookies=true", credentials)).EnsureSuccessStatusCode();
         var userId = await db.Users.Select(u => u.Id).SingleAsync();
         app.Services.GetRequiredService<IConfiguration>()["CatalogAdmins:0"] = userId;
+        var snapshot = await db.Products.AsNoTracking().ToArrayAsync();
+        Assert.Equal(235, snapshot.Length);
+        Assert.Equal(21, snapshot.Count(p => p.Details.ImageUrl != null));
+        Assert.Equal(49L + 21, snapshot.Sum(p => p.Version - 1));
+        var eastWest = snapshot.Single(p => p.Provider == "EastWest" && p.Details.Name == "Visa Platinum");
+        Assert.Equal(400000L, eastWest.Details.AnnualFee);
+        Assert.Equal("Cashback", eastWest.Details.Category);
+        Assert.Contains("1,250", eastWest.Details.Disadvantages);
+        Assert.All(snapshot, p => Assert.True(p.Details.Valid(), p.Provider + " " + p.Details.Name));
+        var batch = snapshot.Select(p => p.Details).ToArray();
+        for (int attempt = 0; attempt < 2; attempt++)
+        {
+            var imported = await admin.PostAsJsonAsync("/api/v1/products/import", batch);
+            imported.EnsureSuccessStatusCode();
+            var counts = await imported.Content.ReadFromJsonAsync<Dictionary<string,int>>();
+            Assert.Equal(0, counts!["inserted"]);
+        }
+        Assert.Equal(snapshot.Length, await db.Products.CountAsync());
         var example = new { name = "Synthetic account", provider = "Example", type = "bank",
-            conditions = "Test only", source = "https://example.org/", verified = (string?)null };
+            baseRate = 0, conditions = "Test only", source = "https://example.org/", verified = (string?)null };
+        var illustrated = example with { name = "Image fixture" };
+        var media = new { illustrated.name, illustrated.provider, illustrated.type, illustrated.conditions, illustrated.source,
+            imageUrl = "https://example.org/logo.png", imageAlt = "Example logo", imageSource = "https://example.org/media" };
+        Assert.Equal(System.Net.HttpStatusCode.BadRequest,
+            (await admin.PostAsJsonAsync("/api/v1/products", media with { imageSource = "" })).StatusCode);
+        Assert.Equal(System.Net.HttpStatusCode.BadRequest,
+            (await admin.PostAsJsonAsync("/api/v1/products", media with { imageUrl = "http://example.org/image" })).StatusCode);
         var created = await admin.PostAsJsonAsync("/api/v1/products", example);
         created.EnsureSuccessStatusCode();
-        var product = await db.Products.AsNoTracking().SingleAsync();
+        var product = await db.Products.AsNoTracking().SingleAsync(p => p.Provider == "Example");
+        var duplicate = await admin.PostAsJsonAsync("/api/v1/products", example with { provider = " EXAMPLE " });
+        Assert.Equal(System.Net.HttpStatusCode.Conflict, duplicate.StatusCode);
+        var mixed = await admin.PostAsJsonAsync("/api/v1/products/import", new[] {
+            example, example with { name = "Invalid", source = "http://example.org/" } });
+        Assert.Equal(System.Net.HttpStatusCode.BadRequest, mixed.StatusCode);
+        var addition = new { example.provider, example.type, example.conditions, example.source, example.baseRate,
+            media.imageUrl, media.imageSource, media.imageAlt, name = "Imported test" };
+        var response = await admin.PostAsJsonAsync("/api/v1/products/import", new[] { addition, addition });
+        response.EnsureSuccessStatusCode();
+        var inserted = await db.Products.AsNoTracking().SingleAsync(p => p.Provider == "Example" && p.Id != product.Id);
+        Assert.Equal(media.imageUrl, inserted.Details.ImageUrl);
+        Assert.Equal(media.imageAlt, inserted.Details.ImageAlt);
+        Assert.Equal(media.imageSource, inserted.Details.ImageSource);
+        var importedPath = "/api/v1/products/" + inserted.Id;
+        (await admin.PutAsJsonAsync(importedPath + "?version=1", addition with { baseRate = 250 })).EnsureSuccessStatusCode();
+        (await admin.PostAsJsonAsync("/api/v1/products/import", new[] { addition })).EnsureSuccessStatusCode();
+        Assert.Equal(250, (await db.Products.AsNoTracking().SingleAsync(p => p.Id == inserted.Id)).Details.BaseRate);
+        (await admin.DeleteAsync(importedPath + "?version=2")).EnsureSuccessStatusCode();
         Assert.Equal(example.name, product.Details.Name);
         var path = "/api/v1/products/" + product.Id;
         (await admin.PutAsJsonAsync(path + "?version=1", example)).EnsureSuccessStatusCode();
@@ -83,6 +126,9 @@ public class PostgresTests
         using var freshScope = fresh.Services.CreateScope();
         var reopened = freshScope.ServiceProvider.GetRequiredService<ApplicationDbContext>();
         Assert.Equal(cs.Database, reopened.Database.GetDbConnection().Database);
+        var persisted = await reopened.Products.AsNoTracking().ToDictionaryAsync(p=>p.Id);
+        foreach (var original in snapshot)
+            Assert.Equal(original.Details.ImageUrl, persisted[original.Id].Details.ImageUrl);
         Assert.Contains("Updated", (await reopened.Entries.SingleAsync(e => e.Kind == "events")).Payload);
     }
 }

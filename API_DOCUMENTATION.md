@@ -1,4 +1,4 @@
-# FinPilot PH API
+# PUNDO API
 
 The development origin is http://localhost:5080. Use HTTPS outside local development. Send JSON with Content-Type application/json. Every client sends `X-FinPilot: 1` on writes. Production rejects missing headers with 403. Keep production CORS disabled and serve web and API from the same origin. This follows the [custom request header CSRF pattern](https://cheatsheetseries.owasp.org/cheatsheets/Cross-Site_Request_Forgery_Prevention_Cheat_Sheet.html#employing-custom-request-headers-for-ajaxapi). The frontend includes X-FinPilot-User after identification to detect a changed browser account. Ownership always comes from authenticated Identity claims.
 
@@ -37,7 +37,7 @@ GET /api/v1/debt?budget=500000&method=avalanche and GET /api/v1/goals/{id}/proje
 
 ## Product directory
 
-Authenticated GET /api/v1/catalog returns a starter snapshot. GET /api/v1/products optionally filters by type and returns managed records with id, version, type, provider and details. Only server-configured administrators can POST /api/v1/products or PUT and DELETE /api/v1/products/{id}?version=N. Set CatalogAdmins__0 to a trusted Identity ID, then use indices 1, 2 and so on. The default allows no administrators.
+Authenticated GET /api/v1/catalog returns the shared product details with optional type and q (provider or product substring). The wrapper checkedDate is null because individual records carry verification dates. GET /api/v1/products optionally filters by type and returns managed records with id, version, type, provider and details. Only server-configured administrators can POST /api/v1/products or PUT and DELETE /api/v1/products/{id}?version=N. Set CatalogAdmins__0 to a trusted Identity ID, then use indices 1, 2 and so on. The default allows no administrators.
 
 Send name, provider, type (credit, bank or wallet), source (official HTTPS URL), verified (YYYY-MM-DD or null) and conditions. Optional fields are annualFee, rewards, cashback, travel, eligibility, advantages, disadvantages, baseRate, promoRate and balanceLimit. Leave unverified facts null. Administrators must verify official sources and dates manually. No eligibility or approval is implied.
 
@@ -57,3 +57,33 @@ Send name, provider, type (credit, bank or wallet), source (official HTTPS URL),
 - Dashboard adds netWorth, income and savings. Savings means logged income less expenses and paid bills. Settings accepts optional displayName, reminderDays (0, 1, 3, 7), strategy (avalanche or snowball) and favorites (managed product IDs).
 - Accounts accept network, lastFour (four ASCII digits), statementBalance and archived (zero balance only). Goals accept contributionStart and contributions (ISO date and signed amount pairs). Existing JSON payloads remain readable.
 - POST /api/auth/manage/info uses Identity oldPassword and newPassword for password changes. Reauthenticate after success.
+
+## Maintaining Explore
+
+GET /api/v1/products returns the entire authenticated collection. The client sorts and filters before paging. Reopen Explore or press Refresh after an update.
+
+POST /api/v1/products/import is restricted to catalog-admin. Supply a JSON array of 1 to 1,000 ProductInput objects, using the same fields as individual POST. Validate the whole batch before inserting. The endpoint returns inserted and skipped counts. Existing rows and repeated natural keys are skipped. The unique PostgreSQL index uses type plus case-insensitive provider and name with whitespace removed. Different spelling, punctuation or aliases need editorial review. A migration stops on pre-existing conflicts instead of merging potentially bookmarked IDs.
+
+For existing records, fetch the current version, edit the full details object and PUT /api/v1/products/{id}?version=N. A 409 requires reloading before retrying. Change status to legacy or discontinued to preserve bookmark links. Do not delete and recreate products to update terms. PUT retains the ID. Neither API operation requires a deployment.
+
+Required fields are name, provider, type (credit, bank or wallet), HTTPS source and nonempty conditions. Set status to active, legacy, discontinued or unverified (default). All except unverified require verified as an ISO date no later than today in Manila. checked can separately record an inconclusive check. Use null for unknown values.
+
+- Common optional attributes include category, termsSource, benefitSource, applicationUrl, eligibility, advantages, disadvantages, fees, promotion and promoEnd. All URLs must use HTTPS.
+- Card details include network, tier, annualFee, supplementaryFee, waiver, minimumIncome, rewards, redemption, cashback, lounge, travel, insurance, foreignFeeBps, installments, dining and shopping.
+- Deposits and wallets support baseRate, promoRate, minimumBalance, balanceLimit, crediting and depositInsurance. Include promotion conditions with a promotional rate. Never convert temporary promotions into standard rates.
+- Money is PHP centavos. Rates are basis points. Use text for foreign-currency fees or monthly billing if there is no confirmed annual PHP amount. First supplementary pricing can differ from subsequent cards.
+- Versioned source files in backend/FinPilot.Api/Catalog are frozen migration inputs. The benefits file contains partial corrections, not an import request. For another database, apply the EF migrations in order instead of replaying the initial snapshot over newer data.
+
+### Explore artwork
+
+Catalog administrators can include these optional fields together in the product details on create, import or update.
+
+| Field | Value |
+| --- | --- |
+| `imageUrl` | Stable HTTPS URL of the authorized card artwork or provider logo |
+| `imageAlt` | Descriptive alternative text, 1 to 300 characters |
+| `imageSource` | HTTPS provenance page linked from details and comparisons |
+
+Use only assets cleared for display in PUNDO. Prefer an approved static host without tracking parameters. The [bundled provider logos](EXPLORE_IMAGES.md) load locally by exact URL match. Clients fetch other URLs directly. Keep permission records with the catalog review. The source link alone does not establish reuse rights.
+
+Imports skip existing products. For an existing listing, send the complete details with the three fields to `PUT /api/v1/products/{id}?version={version}` using its current version. To remove the image, clear all three fields together. Missing or failed artwork displays the PUNDO text placeholder.

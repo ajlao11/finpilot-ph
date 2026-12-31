@@ -1,6 +1,12 @@
-# FinPilot PH
+# PUNDO
 
-FinPilot PH is an authenticated manual finance tracker for Expo web, Android and iOS. It uses Expo Router, TypeScript, ASP.NET Core Identity, .NET 10, EF Core and PostgreSQL 17. New accounts start empty. The app leaves any previous AsyncStorage workspace untouched and does not import it.
+**Grow at your own pace**
+
+Open **Help & User Manual** on the sign-in screen or in Settings. See the [quick start](docs/QUICK_START_GUIDE.md), [user manual](docs/USER_MANUAL.md), [printable PDF](docs/USER_MANUAL.pdf) and [coverage report](docs/HELP_VALIDATION.md).
+
+See [the brand and component guide](BRANDING.md).
+
+PUNDO is an authenticated manual finance tracker for Expo web, Android and iOS. It uses Expo Router, TypeScript, ASP.NET Core Identity, .NET 10, EF Core and PostgreSQL 17. New accounts start empty. The app leaves any previous AsyncStorage workspace untouched and does not import it.
 
 ## Local development
 
@@ -29,7 +35,7 @@ Use Node 24, the .NET 10 SDK, dotnet-ef 10 and a running PostgreSQL 17 instance.
 - Strategy compares avalanche and snowball. Minimums, interest and payoff dates are estimates. Confirm actual issuer statements.
 - Savings supports target dates, emergency funds and monthly contribution projections.
 - Bills tracks monthly obligations, paid months, expenses and transfers. Transfers and card payments are excluded from spending. Avoid entering a paid bill again as an expense. Choose Log only or post directly to an account. Linked postings update balances and are permanent. Bill and card payments still need manual funding balance updates.
-- Explore combines bundled comparison examples with a server directory. Verify terms with providers. No bank connections, underwriting or live market feeds.
+- Explore uses the authenticated [Philippine product marketplace](MARKETPLACE_REPORT.md) with saved favorites, filters and comparison. Apply all catalog migrations and restart the API after upgrading. Verify terms with providers. No bank connections, underwriting or live market feeds.
 
 ## Verification
 

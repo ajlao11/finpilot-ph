@@ -14,11 +14,11 @@ public sealed class IdentityMail(IConfiguration config, IWebHostEnvironment env)
         var trusted = new Uri(config["Mail:PublicOrigin"]!);
         if (trusted.Scheme != "https") throw new InvalidOperationException("HTTPS mail origin required.");
         var url = new Uri(trusted, new Uri(WebUtility.HtmlDecode(link)).PathAndQuery);
-        return Send(email, "Confirm your FinPilot PH email", "Open this link to verify your address: " + url.AbsoluteUri);
+        return Send(email, "Confirm your PUNDO email", "Open this link to verify your address: " + url.AbsoluteUri);
     }
 
     public Task SendPasswordResetCodeAsync(ApplicationUser user, string email, string code) =>
-        Send(email, "Reset your FinPilot PH password", "Enter this reset code in FinPilot PH: " + WebUtility.HtmlDecode(code));
+        Send(email, "Reset your PUNDO password", "Enter this reset code in PUNDO: " + WebUtility.HtmlDecode(code));
 
     public Task SendPasswordResetLinkAsync(ApplicationUser user, string email, string link) =>
         throw new NotSupportedException("Use the Identity reset code flow.");

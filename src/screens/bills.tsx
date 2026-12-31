@@ -1,3 +1,4 @@
+import { HelpButton } from "../ui/help";
 import { useState } from "react";
 import { useFinance } from "../data/store";
 import { categories, type Bill, type Expense } from "../domain/models";
@@ -227,6 +228,7 @@ export default function Bills() {
             value={form.category}
             onChange={(v) => setForm((s) => ({ ...s, category: v }))}
           />
+          <HelpButton topic={mode==="bill"?"bills":"entries"} label="Help before saving"/>
           <ErrorText error={error} />
           <Row>
             <Button title="Save" onPress={save} />

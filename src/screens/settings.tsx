@@ -1,3 +1,4 @@
+import { HelpButton } from "../ui/help";
 import { clearAlerts, scheduleAlerts } from "../data/alerts";
 import type { Occurrence } from "../domain/calendar";
 import { localDate } from "../domain/money";
@@ -34,6 +35,7 @@ export default function Settings() {
     <Page title="Settings" subtitle="Manage your account and preferences.">
       <Panel>
         <Heading>Profile</Heading>
+        <HelpButton/>
         <Field label="Display name" value={name} onChangeText={setName} maxLength={80}/>
         <Button title="Save profile" onPress={()=>update(s=>({...s,settings:{...s.settings,displayName:name.trim()||undefined}}))}/>
         <Heading>Appearance</Heading>
@@ -92,7 +94,7 @@ export default function Settings() {
       <Panel>
         <Heading>Account and privacy</Heading>
         <Copy>{user.email}</Copy>
-        <Field label="Current FinPilot password" secureTextEntry autoCapitalize="none" value={old} onChangeText={setOld}/>
+        <Field label="Current PUNDO password" secureTextEntry autoCapitalize="none" value={old} onChangeText={setOld}/>
         <Field label="New password" secureTextEntry autoCapitalize="none" value={next} onChangeText={setNext}/>
         <Field label="Confirm new password" secureTextEntry autoCapitalize="none" value={repeat} onChangeText={setRepeat}/>
         <Button title="Change password and sign out" onPress={async()=>{
@@ -110,7 +112,7 @@ export default function Settings() {
             if (Platform.OS !== "web") { await Share.share({ message }); return; }
             const link = document.createElement("a");
             link.href = URL.createObjectURL(new Blob([message], {type:"application/json"}));
-            link.download = "finpilot.json";
+            link.download = "pundo.json";
             link.click();
             setTimeout(() => URL.revokeObjectURL(link.href), 30000);
           } catch { setError("Export failed. Check your connection."); }

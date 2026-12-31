@@ -1,4 +1,4 @@
-# FinPilot PH mobile setup
+# PUNDO mobile setup
 
 The project targets Expo SDK 58. The identifiers com.finpilotph.app are placeholders. Confirm ownership before signing. The splash screen reuses the existing icon. No credentials, provisioning profiles or builds are included.
 

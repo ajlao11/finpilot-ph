@@ -40,7 +40,7 @@ export default function Dashboard() {
     >
       {!data.accounts.length && !data.goals.length && !data.bills.length && !data.expenses.length && (
         <Panel>
-          <Heading>Welcome to FinPilot PH</Heading>
+          <Heading>Welcome to PUNDO</Heading>
           <Copy>Your overview is empty. Add an account to start tracking balances.</Copy>
           <Button title="Add your first account" onPress={() => router.navigate("/accounts")} />
         </Panel>
@@ -77,7 +77,7 @@ export default function Dashboard() {
           {[["Income",m.income],["Spending",m.total]].map(([label,amount])=>
             <View key={label} style={{gap:6}}>
               <Label>{label} {money(Number(amount))}</Label>
-              <Progress value={Number(amount)*100/Math.max(m.income,m.total)}/>
+              <Progress color={label==="Income"?t.chart.income:t.chart.spending} value={Number(amount)*100/Math.max(m.income,m.total)}/>
             </View>)}
         </Panel>
         <Panel>
@@ -108,7 +108,7 @@ export default function Dashboard() {
             <Progress
               value={a.utilization ?? 0}
               color={
-                a.utilization !== null && a.utilization > 30 ? t.warn : t.accent
+                a.utilization !== null && a.utilization > 30 ? t.warn : t.chart.fill
               }
             />
             <Copy>

@@ -1,8 +1,9 @@
 import React from "react";
+import Feather from "@expo/vector-icons/Feather";
 import {
   View,
   Text,
-  Pressable,
+
   ScrollView,
   KeyboardAvoidingView, Platform,
   useWindowDimensions,
@@ -11,28 +12,38 @@ import {
 import { Slot, router, usePathname } from "expo-router";
 import { SafeAreaView } from "react-native-safe-area-context";
 import { StatusBar } from "expo-status-bar";
+import { Control, ErrorText, Wordmark } from "./components";
+import { brand, spacing } from "./tokens";
 import { useTheme } from "./theme";
 import { useFinance } from "../data/store";
 const nav = [
-  { title: "Overview", path: "/", icon: "◈" },
-  { title: "Calendar", path: "/calendar", icon: "▦" },
-  { title: "Accounts", path: "/accounts", icon: "▣" },
-  { title: "Strategy", path: "/strategy", icon: "▲" },
-  { title: "Savings", path: "/savings", icon: "◎" },
-  { title: "Bills", path: "/bills", icon: "≡" },
-  { title: "Explore", path: "/explore", icon: "⌕" },
-  { title: "Settings", path: "/settings", icon: "⚙︎" },
+  { title: "Overview", path: "/", icon: "grid" },
+  { title: "Calendar", path: "/calendar", icon: "calendar" },
+  { title: "Accounts", path: "/accounts", icon: "credit-card" },
+  { title: "Strategy", path: "/strategy", icon: "trending-up" },
+  { title: "Savings", path: "/savings", icon: "target" },
+  { title: "Bills", path: "/bills", icon: "file-text" },
+  { title: "Explore", path: "/explore", icon: "compass" },
+  { title: "Settings", path: "/settings", icon: "settings" },
 ] as const;
 export function AppShell() {
   const { width } = useWindowDimensions();
   const desktop = width >= 900;
   const t = useTheme();
   const path = usePathname();
+  const scroll = React.useRef<React.ComponentRef<typeof ScrollView>>(null);
+  React.useEffect(()=>{scroll.current?.scrollTo({y:0,animated:false});},[path]);
+  React.useEffect(()=>{
+    if (Platform.OS === "web" && typeof document !== "undefined") {
+      const page = nav.find(n=>n.path===path)?.title;
+      document.title = page ? page+" | "+brand.name : brand.name;
+    }
+  },[path]);
   const { ready, error } = useFinance();
   const navigation = nav
     .filter((n) => desktop || n.path !== "/settings")
     .map((n) => (
-      <Pressable
+      <Control tone="nav" selected={path===n.path}
         key={n.path}
         accessibilityRole="link"
         accessibilityState={{ selected: path === n.path }}
@@ -41,63 +52,46 @@ export function AppShell() {
           flexDirection: desktop ? "row" : "column",
           alignItems: "center",
           gap: desktop ? 12 : 3,
-          backgroundColor: path === n.path ? t.accent : "transparent",
-          borderRadius: 11,
-          padding: desktop ? 13 : 9,
+          justifyContent: desktop ? "flex-start" : "center",
+          borderRadius: 8,
+          padding: desktop ? 10 : 8,
           minWidth: desktop ? 0 : 50,
           minHeight: 44,
         }}
       >
+        <Feather name={n.icon} size={18} color={path===n.path?t.navSelectedText:t.navText}/>
         <Text
           style={{
-            fontSize: desktop ? 19 : 17,
-            color: path === n.path ? t.accentInk : t.navText,
-            fontWeight: "bold",
-          }}
-        >
-          {n.icon}
-        </Text>
-        <Text
-          style={{
-            fontSize: desktop ? 14 : 10,
-            color: path === n.path ? t.accentInk : t.navText,
-            fontWeight: "600",
+            fontSize: desktop ? 14 : 11,
+            color: path === n.path ? t.navSelectedText : t.navText,
+            ...(path===n.path?t.font.bold:t.font.medium),
           }}
         >
           {n.title}
         </Text>
-      </Pressable>
+      </Control>
     ));
   return (
-    <SafeAreaView style={{ flex: 1, backgroundColor: t.bg }}>
+    <SafeAreaView testID="workspace" style={{ flex: 1, backgroundColor: t.bg }}>
       <StatusBar style={t.dark ? "light" : "dark"} />
       <View style={{ flex: 1, flexDirection: desktop ? "row" : "column" }}>
         {desktop && (
-          <View
-            style={{ backgroundColor: t.nav, width: 228, padding: 18, gap: 10 }}
+          <ScrollView style={{backgroundColor:t.nav,maxWidth:228,width:228,borderRightWidth:1,borderRightColor:t.border}}
+            contentContainerStyle={{padding:spacing.lg,gap:spacing.sm,flexGrow:1}}
           >
-            <View style={{ paddingVertical: 20, gap: 4 }}>
-              <Text
-                style={{ fontSize: 25, fontWeight: "800", color: "#74E4B4" }}
-              >
-                ◈ FinPilot PH
-              </Text>
-              <Text style={{ fontSize: 12, color: t.navText }}>
-                Personal finance
-              </Text>
-            </View>
+            <View style={{paddingVertical:spacing.xl}}><Wordmark navigation/></View>
             {navigation}
             <View style={{ flex: 1 }} />
-            <Text style={{ color: t.navText, fontSize: 12 }}>
+            <Text style={{ ...t.font.body, color: t.navText, fontSize: 12 }}>
               Signed in · PHP
             </Text>
-          </View>
+          </ScrollView>
         )}
         <View style={{ flex: 1, minWidth: 0 }}>
           <View
             style={{
               paddingHorizontal: desktop ? 30 : 16,
-              paddingVertical: 14,
+              paddingVertical: desktop?16:8,
               borderBottomColor: t.border,
               borderBottomWidth: 1,
               flexDirection: "row",
@@ -106,63 +100,55 @@ export function AppShell() {
               backgroundColor: t.panel,
             }}
           >
-            <Text
-              style={{
-                fontSize: desktop ? 15 : 22,
-                fontWeight: "800",
-                color: t.text,
-              }}
-            >
-              {desktop ? "Personal finance workspace" : "◈ FinPilot PH"}
-            </Text>
+            {desktop ? <Text style={{...t.font.bold,fontSize:15,color:t.text}}>Personal finance workspace</Text> : <Wordmark compact/>}
             <View
               style={{ flexDirection: "row", alignItems: "center", gap: 9 }}
             >
-              <Text style={{ color: t.muted, fontSize: 11, fontWeight: "600" }}>
+              <Text style={{ color: t.muted, fontSize: 12, ...t.font.medium }}>
                 Synced · PHP
               </Text>
               {!desktop && (
-                <Pressable
+                <Control
                   accessibilityRole="button"
                   accessibilityLabel="Open settings"
                   onPress={() => router.navigate("/settings")}
                   style={{
-                    minWidth: 34,
-                    minHeight: 34,
+                    minWidth: 44,
+                    minHeight: 44,
                     alignItems: "center",
                     justifyContent: "center",
-                    backgroundColor: t.subtle,
+
                     borderRadius: 8,
                   }}
                 >
-                  <Text style={{ color: t.text, fontSize: 20 }}>⚙︎</Text>
-                </Pressable>
+                  <Feather name="settings" size={19} color={t.text}/>
+                </Control>
               )}
             </View>
           </View>
           {!ready && (
             <View style={{ flex: 1, justifyContent: "center" }}>
-              <ActivityIndicator color={t.accent} />
+              <ActivityIndicator color={t.primary} />
             </View>
           )}
           <KeyboardAvoidingView style={{flex:1}} behavior={Platform.OS==="ios"?"padding":undefined}>
-          <ScrollView
+          <ScrollView ref={scroll}
             style={!ready ? { display: "none" } : undefined}
             keyboardShouldPersistTaps="handled"
             contentContainerStyle={{
-              padding: desktop ? 28 : 16,
+              padding: desktop ? spacing.page : spacing.lg,
               paddingBottom: 36,
               alignItems: "center",
             }}
           >
             <View style={{ width: "100%", maxWidth: 1160, gap: 12 }}>
-              {error && <Text style={{ color: t.danger }}>{error}</Text>}
+              <ErrorText error={error??""}/>
               <Slot />
             </View>
           </ScrollView>
           </KeyboardAvoidingView>
           {!desktop && (
-            <View style={{ backgroundColor: t.nav, paddingVertical: 5 }}>
+            <View style={{ backgroundColor: t.nav, paddingVertical: 4, borderTopColor:t.border, borderTopWidth:1 }}>
               <ScrollView
                 horizontal
                 showsHorizontalScrollIndicator={false}
